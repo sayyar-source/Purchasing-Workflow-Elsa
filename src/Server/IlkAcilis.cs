@@ -1,0 +1,41 @@
+using Microsoft.EntityFrameworkCore;
+using SatinAlma.Akis;
+using SatinAlma.Veri;
+
+namespace SatinAlma;
+
+/// <summary>Akışları, deneme kullanıcılarını ve iki örnek talebi ilk açılışta ekler.</summary>
+public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        var hazir = new TaskCompletionSource();
+        await using var _ = omur.ApplicationStarted.Register(() => hazir.TrySetResult());
+        await hazir.Task.WaitAsync(ct); // Elsa tabloları ve sahte Netsis hazır olsun
+
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<HazirAkislar>().YukleAsync(ct);
+
+        var db = scope.ServiceProvider.GetRequiredService<Db>();
+        if (await db.Kullanicilar.AnyAsync(ct)) return;
+        const int ayse = 1, burak = 2, mehmet = 3, elif = 4, can = 5, murat = 6, zeynep = 7;
+        db.Kullanicilar.AddRange(
+            new() { Id = ayse, Ad = "Ayşe Yılmaz", Unvan = "Üretim Mühendisi", Rol = Roller.Calisan, AmirId = mehmet },
+            new() { Id = burak, Ad = "Burak Demir", Unvan = "Bakım Teknisyeni", Rol = Roller.Calisan, AmirId = mehmet },
+            new() { Id = mehmet, Ad = "Mehmet Kaya", Unvan = "Üretim Müdürü", Rol = Roller.Mudur, AmirId = zeynep },
+            new() { Id = elif, Ad = "Elif Çelik", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
+            new() { Id = can, Ad = "Can Arslan", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
+            new() { Id = murat, Ad = "Murat Şahin", Unvan = "Satın Alma Müdürü", Rol = Roller.SatinAlmaMuduru, AmirId = zeynep },
+            new() { Id = zeynep, Ad = "Zeynep Aydın", Unvan = "Genel Müdür", Rol = Roller.UstYonetici });
+        await db.SaveChangesAsync(ct);
+
+        var servis = scope.ServiceProvider.GetRequiredService<SatinAlmaServisi>();
+        await servis.TalepAcAsync(ayse, new("STK-001", "Dizüstü bilgisayar", 2, 35000, "Yeni başlayan iki mühendis için"));
+        var pompa = await servis.TalepAcAsync(burak, new("STK-002", "Hidrolik pompa", 1, 45000, "3. hattaki pompa arızalı"));
+        foreach (var onaylayan in new[] { elif, mehmet, zeynep })
+        {
+            var gorev = await db.Gorevler.AsNoTracking().SingleAsync(g => g.BelgeId == pompa && g.Kapandi == null, ct);
+            await servis.KararVerAsync(gorev.Id, onaylayan, new(Onay.Onayla, null, null));
+        }
+    }
+}

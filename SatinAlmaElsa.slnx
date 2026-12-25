@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Server/SatinAlma.Elsa.Server.csproj" />
+  <Project Path="src/Studio/SatinAlma.Elsa.Studio.csproj" />
+</Solution>

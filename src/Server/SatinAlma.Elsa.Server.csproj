@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SatinAlma</RootNamespace>
+    <ElsaVersion>3.11.3</ElsaVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Elsa" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Identity" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Workflows.Api" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Persistence.EFCore.Sqlite" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Expressions.JavaScript" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Expressions.Liquid" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Http" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Scheduling" Version="$(ElsaVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.*" />
+    <!-- Elsa 3.11.3 bu paketlerin güvenlik açığı bulunan sürümünü getiriyor, yenisi ile değiştirildi. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Studio\SatinAlma.Elsa.Studio.csproj" />
+  </ItemGroup>
+</Project>

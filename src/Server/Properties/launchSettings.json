@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "SatinAlma.Elsa": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "http://localhost:5090/satinalma/",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

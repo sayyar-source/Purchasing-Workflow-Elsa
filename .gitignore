@@ -1,0 +1,6 @@
+bin/
+obj/
+.vs/
+veriler/
+App_Data/
+*.user

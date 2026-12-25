@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
+    <ElsaVersion>3.11.3</ElsaVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Elsa.Studio" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Studio.Core.BlazorWasm" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Studio.Authentication.UI" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Studio.Authentication.ElsaIdentity.BlazorWasm" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Studio.Authentication.ElsaIdentity.UI" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Studio.Localization.BlazorWasm" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Studio.Translations" Version="$(ElsaVersion)" />
+    <PackageReference Include="Elsa.Api.Client" Version="$(ElsaVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.*" />
+    <!-- Elsa Studio 3.11.3 bu paketin güvenlik açığı bulunan sürümünü getiriyor, yenisi ile değiştirildi. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.*" />
+  </ItemGroup>
+</Project>
