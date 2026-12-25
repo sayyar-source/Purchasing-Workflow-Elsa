@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace SatinAlma.Veri;
 
 public enum BelgeTuru { Talep, Teklif }
-public enum BelgeDurumu { Onayda, Revizede, NetsisAktariliyor, NetsisHatasi, Onaylandi, Reddedildi, AkisHatasi }
+public enum BelgeDurumu { Taslak, Onayda, Revizede, NetsisAktariliyor, NetsisHatasi, Onaylandi, Reddedildi, AkisHatasi }
 public enum GorevTuru { Onay, Revize, NetsisHatasi }
 
 public static class Roller
@@ -21,7 +21,7 @@ public class Kullanici
     public int? AmirId { get; set; }
 }
 
-/// <summary>Talep veya teklif. Onay süreci Elsa'da yürür, burada yalnızca belge ve son durumu durur.</summary>
+/// <summary>Talep veya teklif. Taslakken akışı yoktur, onaya gönderilince başlar. Onay süreci Elsa'da yürür, burada yalnızca belge ve son durumu durur.</summary>
 public class Belge
 {
     public int Id { get; set; }

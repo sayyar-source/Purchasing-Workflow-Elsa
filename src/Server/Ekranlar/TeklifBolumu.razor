@@ -1,0 +1,43 @@
+@* Onaylanan talebin altında teklifi gösterir ya da yeni teklif açtırır. *@
+@inherits SatinAlmaSayfasi
+
+@if (Talep.Durum == BelgeDurumu.Onaylandi)
+{
+    <section class="kart">
+        <h3>Teklif</h3>
+        @foreach (var t in teklifler)
+        {
+            <div class="satir">
+                @if (t.Durum == BelgeDurumu.Taslak && t.AcanId != Ben)
+                {
+                    <span>@Oturum.Ad(t.AcanId) teklif hazırlıyor.</span>
+                }
+                else
+                {
+                    <a href="@FormAdresi(t)">Teklif @t.Id</a>
+                    <span class="durum @t.Durum">@DurumAdi(t.Durum)</span>
+                    <strong class="sag">@Tl(t.Tutar)</strong>
+                }
+            </div>
+        }
+        @if (teklifler.All(t => t.Durum is BelgeDurumu.Reddedildi or BelgeDurumu.AkisHatasi))
+        {
+            if (Oturum.Uzman)
+            {
+                <div><a class="dugme" href="satinalma/talep/@Talep.Id/teklif">Teklif hazırla</a></div>
+            }
+            else
+            {
+                <p class="soluk">Teklifi satın alma uzmanı hazırlar (Elif Çelik veya Can Arslan).</p>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Belge Talep { get; set; } = null!;
+    private List<Belge> teklifler = [];
+
+    protected override async Task OnParametersSetAsync() =>
+        teklifler = await Islem.Oku(db => db.Belgeler.AsNoTracking().Where(b => b.TalepId == Talep.Id).OrderBy(b => b.Id).ToListAsync());
+}

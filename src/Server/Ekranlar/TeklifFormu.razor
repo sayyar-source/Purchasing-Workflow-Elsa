@@ -1,0 +1,122 @@
+@page "/satinalma/teklif/{Id:int}"
+@page "/satinalma/talep/{TalepId:int}/teklif"
+@inherits SatinAlmaSayfasi
+
+<PageTitle>@Baslik</PageTitle>
+<h2>@Baslik</h2>
+
+@if (talep is not null)
+{
+    <p><a href="@FormAdresi(talep)">Talep @talep.Id</a>: @((belge ?? talep).Miktar) adet @talep.Urun, @((belge ?? talep).StokKodu)</p>
+
+    <EditForm Model="form" OnValidSubmit="Gonder" class="kart">
+        <DataAnnotationsValidator />
+        <fieldset class="form" disabled="@(Mesgul || !Acik)">
+            <label>Satıcı cari kodu <InputText @bind-Value="form.CariKodu" /><ValidationMessage For="() => form.CariKodu" /></label>
+            <label>Birim fiyat (TL) <InputNumber @bind-Value="form.BirimFiyat" step="0.01" /><ValidationMessage For="() => form.BirimFiyat" /></label>
+            <label class="tam">Açıklama <InputText @bind-Value="form.Aciklama" /></label>
+        </fieldset>
+        <p>Toplam <strong>@Tl(form.BirimFiyat * (belge ?? talep).Miktar)</strong></p>
+        @if (Acik)
+        {
+            <div class="satir">
+                @if (gorev is null)
+                {
+                    <button type="button" disabled="@Mesgul" @onclick="KaydetTiklandi">Kaydet</button>
+                }
+                <button class="ana" disabled="@Mesgul">@(gorev is null ? "Onaya gönder" : "Düzelt ve tekrar gönder")</button>
+                @if (gorev is null && belge is not null)
+                {
+                    <button type="button" class="ret" disabled="@Mesgul" @onclick="Sil">Taslağı sil</button>
+                }
+                @if (bilgi is not null)
+                {
+                    <span role="status">@bilgi</span>
+                }
+            </div>
+        }
+        @if (Hata is not null)
+        {
+            <p class="uyari" role="alert">@Hata</p>
+        }
+    </EditForm>
+
+    @if (belge is not null)
+    {
+        <OnayPaneli BelgeId="belge.Id" Degisti="Yukle" />
+    }
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [Parameter] public int? TalepId { get; set; }
+
+    private Form form = new();
+    private Belge? belge, talep;
+    private Gorev? gorev;
+    private string? bilgi;
+
+    private string Baslik => belge is null ? "Yeni teklif" : $"Teklif {belge.Id}";
+    private bool Acik => belge is null ? Oturum.Uzman : belge.AcanId == Ben && (belge.Durum == BelgeDurumu.Taslak || gorev is not null);
+
+    protected override Task OnParametersSetAsync() => talep is not null && belge?.Id == Id ? Task.CompletedTask : Yukle();
+
+    private async Task Yukle()
+    {
+        (belge, gorev, talep) = await Islem.Oku(async db =>
+        {
+            var b = Id is null ? null : await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(b => b.Id == Id && b.Tur == BelgeTuru.Teklif
+                && (b.Durum != BelgeDurumu.Taslak || b.AcanId == Ben));
+            var talepId = b?.TalepId ?? TalepId;
+            return (b,
+                await db.Gorevler.AsNoTracking().FirstOrDefaultAsync(g => g.BelgeId == Id && g.Kapandi == null && g.Tur == GorevTuru.Revize),
+                await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(t => t.Id == talepId && t.Tur == BelgeTuru.Talep));
+        });
+        if (talep is null || Id is not null && belge is null) { Git.NavigateTo("satinalma/teklifler"); return; }
+        form = belge is null
+            ? new() { BirimFiyat = talep.BirimFiyat }
+            : new() { CariKodu = belge.CariKodu ?? "", BirimFiyat = belge.BirimFiyat, Aciklama = belge.Aciklama };
+    }
+
+    private async Task Kaydet()
+    {
+        Id = await Islem.Yap(s => s.TeklifKaydetAsync(Ben, talep!.Id, new(form.CariKodu, form.BirimFiyat, form.Aciklama), belge?.Id));
+        await Yukle();
+    }
+
+    private Task KaydetTiklandi() => Calistir(async () =>
+    {
+        bilgi = null;
+        await Kaydet();
+        bilgi = "Taslak kaydedildi.";
+        Git.NavigateTo($"satinalma/teklif/{Id}", replace: true);
+    });
+
+    private Task Gonder() => Calistir(async () =>
+    {
+        bilgi = null;
+        if (gorev is not null)
+            await Islem.Yap(s => s.KararVerAsync(gorev.Id, Ben, new(RevizeBekle.TekrarGonderildi, null,
+                new(belge!.StokKodu, belge.Miktar, form.BirimFiyat, form.CariKodu, form.Aciklama))));
+        else
+        {
+            await Kaydet();
+            await Islem.Yap(s => s.OnayaGonderAsync(Id!.Value, Ben));
+        }
+        await Yukle();
+        Git.NavigateTo($"satinalma/teklif/{Id}", replace: true);
+    });
+
+    private Task Sil() => Calistir(async () =>
+    {
+        await Islem.Yap(s => s.TaslakSilAsync(belge!.Id, Ben));
+        Git.NavigateTo($"satinalma/talep/{talep!.Id}");
+    });
+
+    private class Form
+    {
+        [Required(ErrorMessage = "Satıcının cari kodunu yazın.")] public string CariKodu { get; set; } = "";
+        [Range(0.01, 1e12, ErrorMessage = "Fiyat sıfırdan büyük olmalı.")] public decimal BirimFiyat { get; set; }
+        public string? Aciklama { get; set; }
+    }
+}

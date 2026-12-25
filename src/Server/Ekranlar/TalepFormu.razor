@@ -1,0 +1,124 @@
+@page "/satinalma/talep"
+@page "/satinalma/talep/{Id:int}"
+@inherits SatinAlmaSayfasi
+
+<PageTitle>@Baslik</PageTitle>
+<h2>@Baslik</h2>
+
+@if (yuklendi)
+{
+    <EditForm Model="form" OnValidSubmit="Gonder" class="kart">
+        <DataAnnotationsValidator />
+        <fieldset class="form" disabled="@(Mesgul || !Acik)">
+            <label>Ürün <InputText @bind-Value="form.Urun" disabled="@(gorev is not null)" /><ValidationMessage For="() => form.Urun" /></label>
+            <label>Stok kodu <InputText @bind-Value="form.StokKodu" /><ValidationMessage For="() => form.StokKodu" /></label>
+            <label>Miktar <InputNumber @bind-Value="form.Miktar" /><ValidationMessage For="() => form.Miktar" /></label>
+            <label>Tahmini birim fiyat (TL) <InputNumber @bind-Value="form.BirimFiyat" step="0.01" /><ValidationMessage For="() => form.BirimFiyat" /></label>
+            <label class="tam">Neden gerekli? <InputText @bind-Value="form.Aciklama" /></label>
+        </fieldset>
+        @if (Acik)
+        {
+            <div class="satir">
+                @if (gorev is null)
+                {
+                    <button type="button" disabled="@Mesgul" @onclick="KaydetTiklandi">Kaydet</button>
+                }
+                <button class="ana" disabled="@Mesgul">@(gorev is null ? "Onaya gönder" : "Düzelt ve tekrar gönder")</button>
+                @if (gorev is null && belge is not null)
+                {
+                    <button type="button" class="ret" disabled="@Mesgul" @onclick="Sil">Taslağı sil</button>
+                }
+                @if (bilgi is not null)
+                {
+                    <span role="status">@bilgi</span>
+                }
+            </div>
+        }
+        @if (Hata is not null)
+        {
+            <p class="uyari" role="alert">@Hata</p>
+        }
+    </EditForm>
+
+    @if (belge is not null)
+    {
+        <OnayPaneli BelgeId="belge.Id" Degisti="Yukle" />
+        <TeklifBolumu Talep="belge" />
+    }
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private Form form = new();
+    private Belge? belge;
+    private Gorev? gorev;
+    private bool yuklendi;
+    private string? bilgi;
+
+    private string Baslik => belge is null ? "Yeni talep" : $"Talep {belge.Id}";
+    /// <summary>Form yeni belgede, kendi taslağında ve kendisine dönen revizede açıktır.</summary>
+    private bool Acik => belge is null || belge.AcanId == Ben && (belge.Durum == BelgeDurumu.Taslak || gorev is not null);
+
+    protected override Task OnParametersSetAsync() => belge?.Id == Id && yuklendi ? Task.CompletedTask : Yukle();
+
+    private async Task Yukle()
+    {
+        (belge, gorev) = Id is null ? (null, null) : await Islem.Oku(async db => (
+            await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(b => b.Id == Id && b.Tur == BelgeTuru.Talep
+                && (b.Durum != BelgeDurumu.Taslak || b.AcanId == Ben)),
+            await db.Gorevler.AsNoTracking().FirstOrDefaultAsync(g => g.BelgeId == Id && g.Kapandi == null && g.Tur == GorevTuru.Revize)));
+        if (Id is not null && belge is null) { Git.NavigateTo("satinalma/talepler"); return; }
+        form = belge is null ? new() : new()
+        {
+            Urun = belge.Urun, StokKodu = belge.StokKodu, Miktar = belge.Miktar, BirimFiyat = belge.BirimFiyat, Aciklama = belge.Aciklama
+        };
+        yuklendi = true;
+    }
+
+    /// <summary>Taslağı kaydeder, akış başlamaz.</summary>
+    private async Task Kaydet()
+    {
+        Id = await Islem.Yap(s => s.TalepKaydetAsync(Ben, new(form.StokKodu, form.Urun, form.Miktar, form.BirimFiyat, form.Aciklama), belge?.Id));
+        await Yukle();
+    }
+
+    private Task KaydetTiklandi() => Calistir(async () =>
+    {
+        bilgi = null;
+        await Kaydet();
+        bilgi = "Taslak kaydedildi.";
+        Git.NavigateTo($"satinalma/talep/{Id}", replace: true);
+    });
+
+    /// <summary>Kaydeder ve akışı başlatır. Revizede ise bekleyen akışı devam ettirir.</summary>
+    private Task Gonder() => Calistir(async () =>
+    {
+        bilgi = null;
+        if (gorev is not null)
+            await Islem.Yap(s => s.KararVerAsync(gorev.Id, Ben, new(RevizeBekle.TekrarGonderildi, null,
+                new(form.StokKodu, form.Miktar, form.BirimFiyat, null, form.Aciklama))));
+        else
+        {
+            await Kaydet();
+            await Islem.Yap(s => s.OnayaGonderAsync(Id!.Value, Ben));
+        }
+        await Yukle();
+        Git.NavigateTo($"satinalma/talep/{Id}", replace: true);
+    });
+
+    private Task Sil() => Calistir(async () =>
+    {
+        await Islem.Yap(s => s.TaslakSilAsync(belge!.Id, Ben));
+        Git.NavigateTo("satinalma/talepler");
+    });
+
+    private class Form
+    {
+        [Required(ErrorMessage = "Ürün adı yazın.")] public string Urun { get; set; } = "";
+        [Required(ErrorMessage = "Stok kodunu yazın.")] public string StokKodu { get; set; } = "";
+        [Range(1, int.MaxValue, ErrorMessage = "Miktar en az 1 olmalı.")] public int Miktar { get; set; } = 1;
+        [Range(0.01, 1e12, ErrorMessage = "Fiyat sıfırdan büyük olmalı.")] public decimal BirimFiyat { get; set; }
+        public string? Aciklama { get; set; }
+    }
+}

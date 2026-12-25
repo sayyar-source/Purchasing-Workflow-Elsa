@@ -3,7 +3,7 @@ using SatinAlma.Veri;
 
 namespace SatinAlma;
 
-/// <summary>Satın alma ekranının API'si.</summary>
+/// <summary>Formları ayrı bir projede olanlar için API. Bu projedeki Blazor ekranları servisi doğrudan çağırır.</summary>
 public static class Uclar
 {
     public static void MapSatinAlma(this WebApplication app)
@@ -15,16 +15,34 @@ public static class Uclar
         });
 
         api.MapGet("/kullanicilar", (Db db) => db.Kullanicilar.OrderBy(k => k.Id).ToListAsync());
-        api.MapGet("/belgeler", async (Db db) => new
+        api.MapGet("/belgeler", async (HttpContext c, Db db) =>
         {
-            Belgeler = await db.Belgeler.OrderByDescending(b => b.Id).ToListAsync(),
-            Gorevler = await db.Gorevler.Where(g => g.Kapandi == null).ToListAsync()
+            var ben = await KullaniciAsync(c, db);
+            return new
+            {
+                Belgeler = await db.Belgeler.Where(b => b.Durum != BelgeDurumu.Taslak || b.AcanId == ben).OrderByDescending(b => b.Id).ToListAsync(),
+                Gorevler = await db.Gorevler.Where(g => g.Kapandi == null).ToListAsync()
+            };
         });
         api.MapGet("/belgeler/{id:int}/gecmis", (int id, Db db) => db.Gecmis.Where(g => g.BelgeId == id).OrderBy(g => g.Id).ToListAsync());
         api.MapPost("/talepler", async (TalepIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
-            new { id = await s.TalepAcAsync(await KullaniciAsync(c, db), i) });
-        api.MapPost("/talepler/{id:int}/teklif", async (int id, TeklifIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
-            new { id = await s.TeklifAcAsync(await KullaniciAsync(c, db), id, i) });
+            new { id = await s.TalepKaydetAsync(await KullaniciAsync(c, db), i) });
+        api.MapPut("/talepler/{id:int}", async (int id, TalepIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
+            new { id = await s.TalepKaydetAsync(await KullaniciAsync(c, db), i, id) });
+        api.MapPost("/talepler/{talepId:int}/teklif", async (int talepId, TeklifIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
+            new { id = await s.TeklifKaydetAsync(await KullaniciAsync(c, db), talepId, i) });
+        api.MapPut("/talepler/{talepId:int}/teklif/{id:int}", async (int talepId, int id, TeklifIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
+            new { id = await s.TeklifKaydetAsync(await KullaniciAsync(c, db), talepId, i, id) });
+        api.MapPost("/belgeler/{id:int}/onaya-gonder", async (int id, HttpContext c, Db db, SatinAlmaServisi s) =>
+        {
+            await s.OnayaGonderAsync(id, await KullaniciAsync(c, db));
+            return Results.NoContent();
+        });
+        api.MapDelete("/belgeler/{id:int}", async (int id, HttpContext c, Db db, SatinAlmaServisi s) =>
+        {
+            await s.TaslakSilAsync(id, await KullaniciAsync(c, db));
+            return Results.NoContent();
+        });
         api.MapPost("/gorevler/{id:int}/karar", async (int id, KararIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
         {
             await s.KararVerAsync(id, await KullaniciAsync(c, db), i);

@@ -11,6 +11,7 @@ namespace SatinAlma.Netsis;
 public static class SahteNetsis
 {
     private static volatile bool _acik = true;
+    public static bool Acik { get => _acik; set => _acik = value; }
 
     public static void MapSahteNetsis(this WebApplication app)
     {

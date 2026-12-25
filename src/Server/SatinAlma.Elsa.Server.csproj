@@ -4,6 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>SatinAlma</RootNamespace>
+    <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
     <ElsaVersion>3.11.3</ElsaVersion>
   </PropertyGroup>
   <ItemGroup>

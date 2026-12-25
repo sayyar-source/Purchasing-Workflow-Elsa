@@ -30,12 +30,19 @@ public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur)
         await db.SaveChangesAsync(ct);
 
         var servis = scope.ServiceProvider.GetRequiredService<SatinAlmaServisi>();
-        await servis.TalepAcAsync(ayse, new("STK-001", "Dizüstü bilgisayar", 2, 35000, "Yeni başlayan iki mühendis için"));
-        var pompa = await servis.TalepAcAsync(burak, new("STK-002", "Hidrolik pompa", 1, 45000, "3. hattaki pompa arızalı"));
+        await Ac(ayse, new("STK-001", "Dizüstü bilgisayar", 2, 35000, "Yeni başlayan iki mühendis için"));
+        var pompa = await Ac(burak, new("STK-002", "Hidrolik pompa", 1, 45000, "3. hattaki pompa arızalı"));
         foreach (var onaylayan in new[] { elif, mehmet, zeynep })
         {
             var gorev = await db.Gorevler.AsNoTracking().SingleAsync(g => g.BelgeId == pompa && g.Kapandi == null, ct);
             await servis.KararVerAsync(gorev.Id, onaylayan, new(Onay.Onayla, null, null));
+        }
+
+        async Task<int> Ac(int acan, TalepIstegi istek)
+        {
+            var id = await servis.TalepKaydetAsync(acan, istek);
+            await servis.OnayaGonderAsync(id, acan);
+            return id;
         }
     }
 }

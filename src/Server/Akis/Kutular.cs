@@ -19,7 +19,7 @@ public abstract class SatinAlmaKutusu : Activity
     {
         if (!context.WorkflowInput.TryGetValue(BelgeIdGirdisi, out var id)
             && !context.WorkflowExecutionContext.Properties.TryGetValue(BelgeIdGirdisi, out id))
-            throw new InvalidOperationException("Bu akış çizim ekranından değil, satın alma ekranından talep veya teklif açınca başlar.");
+            throw new InvalidOperationException("Bu akış çizim ekranından değil, satın alma ekranında \"Onaya gönder\" düğmesiyle başlar.");
         var belgeId = Convert.ToInt32(id.ToString());
         context.WorkflowExecutionContext.Properties[BelgeIdGirdisi] = belgeId; // sonraki adımlar için sakla
         var db = context.GetRequiredService<Db>();

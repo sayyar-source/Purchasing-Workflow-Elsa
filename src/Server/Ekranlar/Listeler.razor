@@ -1,0 +1,52 @@
+@page "/satinalma"
+@page "/satinalma/{Liste}"
+@inherits SatinAlmaSayfasi
+
+<PageTitle>@Baslik</PageTitle>
+<div class="satir">
+    <h2>@Baslik</h2>
+    <a class="dugme ana sag" href="satinalma/talep">Yeni talep</a>
+</div>
+
+@if (belgeler is { Count: 0 })
+{
+    <p class="bos">@(Bekleyenler ? "Sizi bekleyen iş yok." : "Henüz kayıt yok.")</p>
+}
+@foreach (var b in belgeler ?? [])
+{
+    var gorev = gorevler.FirstOrDefault(g => g.BelgeId == b.Id);
+    <a class="kart liste" @key="b.Id" href="@FormAdresi(b)">
+        <span class="satir">
+            <strong>@b.Tur @b.Id: @b.Urun</strong>
+            <span class="durum @b.Durum">@DurumAdi(b.Durum)</span>
+            <strong class="sag">@Tl(b.Tutar)</strong>
+        </span>
+        <span class="soluk">
+            @b.Miktar adet, açan @Oturum.Ad(b.AcanId)@(gorev is null ? "" : $". {gorev.Ad}: {string.Join(" veya ", gorev.Adaylar.Select(a => Oturum.Ad(a)))}")
+        </span>
+    </a>
+}
+
+@code {
+    [Parameter] public string? Liste { get; set; }
+
+    private List<Belge>? belgeler;
+    private List<Gorev> gorevler = [];
+    private bool Bekleyenler => Liste is not ("talepler" or "teklifler");
+    private string Baslik => Liste switch { "talepler" => "Talepler", "teklifler" => "Teklifler", _ => "Sizi bekleyenler" };
+
+    protected override void OnInitialized() => Yenile(Yukle);
+    protected override Task OnParametersSetAsync() => Yukle();
+
+    private async Task Yukle()
+    {
+        var bekleyenler = Bekleyenler;
+        var tur = Liste == "teklifler" ? BelgeTuru.Teklif : BelgeTuru.Talep;
+        (gorevler, var hepsi) = await Islem.Oku(async db => (
+            await db.Gorevler.AsNoTracking().Where(g => g.Kapandi == null).ToListAsync(),
+            await db.Belgeler.AsNoTracking().Where(b => (bekleyenler || b.Tur == tur) && (b.Durum != BelgeDurumu.Taslak || b.AcanId == Ben))
+                .OrderByDescending(b => b.Id).ToListAsync()));
+        belgeler = !bekleyenler ? hepsi : hepsi.Where(b => b.Durum == BelgeDurumu.Taslak
+            || gorevler.Any(g => g.BelgeId == b.Id && g.Adaylar.Contains(Ben))).ToList();
+    }
+}

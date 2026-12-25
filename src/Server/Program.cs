@@ -9,6 +9,7 @@ using Elsa.Persistence.EFCore.Modules.Runtime;
 using Microsoft.EntityFrameworkCore;
 using SatinAlma;
 using SatinAlma.Akis;
+using SatinAlma.Ekranlar;
 using SatinAlma.Netsis;
 using SatinAlma.Veri;
 
@@ -46,6 +47,9 @@ builder.Services.AddNotificationHandler<AkisBekcisi>();
 builder.Services.AddDbContext<Db>(o => o.UseSqlite($"Data Source={Path.Combine(klasor, "satinalma.db")}"));
 builder.Services.AddScoped<SatinAlmaServisi>();
 builder.Services.AddScoped<HazirAkislar>();
+builder.Services.AddSingleton<Islem>();
+builder.Services.AddScoped<Oturum>();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddHostedService<IlkAcilis>();
 
 var netsis = builder.Configuration.GetSection("Netsis").Get<NetsisAyarlari>() ?? new();
@@ -67,9 +71,11 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAntiforgery();
 app.MapWorkflowsApi();
 app.UseWorkflows();
 app.MapSatinAlma();
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 if (string.IsNullOrWhiteSpace(netsis.Adres)) app.MapSahteNetsis();
 app.MapFallbackToFile("index.html");
 

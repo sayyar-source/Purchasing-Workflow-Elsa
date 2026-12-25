@@ -1,0 +1,104 @@
+@* Kendi formunuzun altına koyabileceğiniz panel: belgenin durumu, sıradaki adım, karar düğmeleri ve geçmiş.
+   <OnayPaneli BelgeId="id" Degisti="Yukle" /> *@
+@inherits SatinAlmaSayfasi
+
+@if (belge is not null && belge.Durum != BelgeDurumu.Taslak)
+{
+    <section class="kart @(Sirada ? "sirada" : "")">
+        <div class="satir">
+            <h3>@(gorev?.Ad ?? "Onay süreci")</h3>
+            <span class="durum @belge.Durum">@DurumAdi(belge.Durum)</span>
+            @if (belge is { Durum: BelgeDurumu.Onaylandi, NetsisNo: not null })
+            {
+                <span class="soluk">Netsis no @belge.NetsisNo</span>
+            }
+        </div>
+
+        @if (gorev is not null && !Sirada)
+        {
+            <p>@string.Join(" veya ", gorev.Adaylar.Select(a => Oturum.Ad(a))) bekleniyor.</p>
+        }
+        else if (gorev?.Tur == GorevTuru.Onay)
+        {
+            <label>Açıklama (red ve revizede zorunlu) <input @bind="not" /></label>
+            <div class="satir">
+                <button class="onay" disabled="@Mesgul" @onclick="() => Karar(Onay.Onayla)">Onayla</button>
+                <button class="revize" disabled="@Mesgul" @onclick="() => Karar(Onay.Revize)">Revize iste</button>
+                <button class="ret" disabled="@Mesgul" @onclick="() => Karar(Onay.Reddet)">Reddet</button>
+            </div>
+        }
+        else if (gorev?.Tur == GorevTuru.Revize)
+        {
+            <p>Belge size geri gönderildi. Formu düzeltip tekrar gönderin.</p>
+        }
+        else if (gorev?.Tur == GorevTuru.NetsisHatasi)
+        {
+            <div class="form">
+                <label>Stok kodu <input @bind="stokKodu" /></label>
+                @if (belge.Tur == BelgeTuru.Teklif)
+                {
+                    <label>Satıcı cari kodu <input @bind="cariKodu" /></label>
+                }
+            </div>
+            <div class="satir">
+                <button class="ana" disabled="@Mesgul" @onclick="TekrarDene">Düzelt ve tekrar dene</button>
+                <button class="ret" disabled="@Mesgul" @onclick="() => Karar(NetsisHatasiBekle.Vazgec)">Vazgeç</button>
+            </div>
+        }
+
+        @if (Hata is not null)
+        {
+            <p class="uyari" role="alert">@Hata</p>
+        }
+
+        <ol>
+            @foreach (var g in gecmis)
+            {
+                <li>
+                    @g.Adim: @g.Islem@(g.KullaniciId is null ? "" : $", {Oturum.Ad(g.KullaniciId)}")@(string.IsNullOrWhiteSpace(g.Not) ? "" : $" ({g.Not})")
+                    <span class="soluk">@DateTime.SpecifyKind(g.Zaman, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public int BelgeId { get; set; }
+    /// <summary>Belgenin durumu değişince çağrılır, form kendini yeniden yükler.</summary>
+    [Parameter] public EventCallback Degisti { get; set; }
+
+    private Belge? belge;
+    private Gorev? gorev;
+    private List<Gecmis> gecmis = [];
+    private string? not, stokKodu, cariKodu;
+    private bool Sirada => gorev?.Adaylar.Contains(Ben) == true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (belge?.Id != BelgeId) await Yukle();
+    }
+
+    protected override void OnInitialized() => Yenile(Yukle);
+
+    private async Task Yukle()
+    {
+        var (eskiDurum, eskiGorev) = (belge?.Durum, gorev?.Id);
+        (belge, gorev, gecmis) = await Islem.Oku(async db => (
+            await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(b => b.Id == BelgeId),
+            await db.Gorevler.AsNoTracking().FirstOrDefaultAsync(g => g.BelgeId == BelgeId && g.Kapandi == null),
+            await db.Gecmis.AsNoTracking().Where(g => g.BelgeId == BelgeId).OrderBy(g => g.Id).ToListAsync()));
+        if (gorev?.Id != eskiGorev) (not, stokKodu, cariKodu) = (null, belge?.StokKodu, belge?.CariKodu);
+        if (eskiDurum is not null && (eskiDurum != belge?.Durum || eskiGorev != gorev?.Id)) await Degisti.InvokeAsync();
+    }
+
+    private Task Karar(string karar, DuzeltmeIstegi? duzeltme = null) => Calistir(async () =>
+    {
+        await Islem.Yap(s => s.KararVerAsync(gorev!.Id, Ben, new KararIstegi(karar, not, duzeltme)));
+        await Yukle();
+    });
+
+    // Netsis hatasında yalnızca kodlar düzeltilir. Miktar ve fiyat onaylandığı gibi kalır.
+    private Task TekrarDene() =>
+        Karar(NetsisHatasiBekle.TekrarDene, new(stokKodu ?? "", belge!.Miktar, belge.BirimFiyat, cariKodu, belge.Aciklama));
+}

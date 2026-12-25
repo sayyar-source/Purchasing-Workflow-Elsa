@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="satinalma/stil.css" />
+    <HeadOutlet @rendermode="mod" />
+</head>
+<body>
+    <Yonlendirici @rendermode="mod" />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    private readonly InteractiveServerRenderMode mod = new(prerender: false);
+}

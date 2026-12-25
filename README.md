@@ -1,6 +1,6 @@
 # Satın alma akışı, Elsa ile (örnek proje)
 
-**Akış motoru:** [Elsa Workflows](https://github.com/elsa-workflows/elsa-core) 3.11.3 · **Çizim ekranı:** Elsa Studio · ASP.NET Core 10, SQLite
+**Akış motoru:** [Elsa Workflows](https://github.com/elsa-workflows/elsa-core) 3.11.3 · **Çizim ekranı:** Elsa Studio · **Formlar:** Blazor Server · ASP.NET Core 10, SQLite
 
 Satın alma ekranı ve çizim ekranı aynı uygulamanın içindedir. Aynı sürecin kendi onay motorumuz ve React Flow ile yazılmış hali: [Purchasing-Workflow-ReactFlow](https://github.com/sayyar-source/Purchasing-Workflow-ReactFlow). İki proje birbirinden bağımsızdır, aynı anda çalışabilir.
 
@@ -17,6 +17,45 @@ Gereken: .NET 10 SDK. `calistir.cmd` dosyasına çift tıklayın ya da `dotnet r
 
 Baştan başlamak için uygulamayı kapatıp `src/Server/veriler` klasörünü silin. Çizimleriniz ve şifre de silinir.
 
+## Kendi Blazor formunuzu bağlama
+
+Form ile akış arasındaki tek bağ belge numarasıdır. **Kaydet** belgeyi taslak yapar, akış başlamaz. **Onaya gönder** belge numarasını akışa verir ve süreci başlatır.
+
+```razor
+@inherits SatinAlmaSayfasi
+
+<button type="button" @onclick="KaydetTiklandi">Kaydet</button>
+<button type="button" @onclick="Gonder">Onaya gönder</button>
+
+<OnayPaneli BelgeId="id" Degisti="Yukle" />
+```
+
+```csharp
+Task Gonder() => Calistir(async () =>
+{
+    await Kaydet();                                          // 1. belgeyi kendi tablonuza yazın
+    await Islem.Yap(s => s.OnayaGonderAsync(id, Ben));       // 2. akışı başlatın
+});
+```
+
+1. **Kaydetme:** `SatinAlmaServisi.TalepKaydetAsync` yerine kendi kayıt kodunuzu yazabilirsiniz. Akış belgeyi `Belge` tablosundan okur; kendi tablonuzu kullanacaksanız `Kutular.cs` içindeki `BelgeGetir` ile `SatinAlmaServisi` içindeki belge sorgularını ona göre değiştirin.
+2. **Onay ekranı:** `<OnayPaneli>` formun altına eklenir. Durumu, onay, red ve revize düğmelerini ve geçmişi kendisi gösterir. `Degisti`, durum değişince formunuzu yeniden yükler.
+3. **Revize:** Belge geri dönünce form yeniden açılır. Gönderirken akış baştan başlatılmaz, bekleyen görev `KararVerAsync` ile kapatılır. Örneği `TalepFormu.razor` içindeki `Gonder` metodunda.
+4. **Servisi sayfaya doğrudan enjekte etmeyin.** Blazor Server'da DbContext sekme kapanana kadar yaşar, eski veri gösterir. `Islem.Yap` ve `Islem.Oku` her iş için yenisini açar.
+5. **Kullanıcı:** Örnekte `Oturum.KullaniciId` listeden seçilir. Sizde giriş yapan kullanıcıdan gelmeli.
+
+Formlarınız ayrı bir projede kalacaksa aynı işi `HttpClient` ile yapın. `X-User-Id` başlığı kullanıcıyı belirtir:
+
+| İş | İstek |
+|---|---|
+| Taslak kaydet, güncelle | `POST /api/talepler`, `PUT /api/talepler/{id}` |
+| Teklif taslağı | `POST /api/talepler/{talepId}/teklif`, `PUT /api/talepler/{talepId}/teklif/{id}` |
+| Onaya gönder | `POST /api/belgeler/{id}/onaya-gonder` |
+| Bekleyen görevler | `GET /api/belgeler` |
+| Karar ver, tekrar gönder | `POST /api/gorevler/{id}/karar` |
+
+Talep ve teklif iki ayrı akıştır, `TalepId` ile bağlanır. Teklif reddedilince talep onaylı kalır ve yeni teklif açılabilir.
+
 ## Akışı değiştirme
 
 1. Çizim ekranında **Talep akışı** veya **Teklif akışı** satırına tıklayın.
@@ -25,7 +64,7 @@ Baştan başlamak için uygulamayı kapatıp `src/Server/veriler` klasörünü s
 4. Kutunun sağındaki noktadan sonraki kutunun solundaki halkaya ok çekin. Oku silmek için tıklayıp Delete'e basın.
 5. Üstteki mavi bulut düğmesiyle yayınlayın. Otomatik kaydet yalnızca taslağı saklar.
 
-Yayınlanan çizim yeni açılan belgelerde geçerlidir, başlamış olanlar eski çizimle biter. Bütün çıkışları bağlayın: bağlanmamış bir çıkışa gelen belge "Akış hatası" durumuna düşer. Yeşil başlat düğmesini kullanmayın, akış satın alma ekranından belge açınca başlar.
+Yayınlanan çizim yeni açılan belgelerde geçerlidir, başlamış olanlar eski çizimle biter. Bütün çıkışları bağlayın: bağlanmamış bir çıkışa gelen belge "Akış hatası" durumuna düşer. Yeşil başlat düğmesini kullanmayın, akış satın alma ekranında **Onaya gönder** düğmesiyle başlar.
 
 | Kutu | Çıkışları |
 |---|---|
@@ -52,13 +91,14 @@ Gerçek servise bağlanmak için `appsettings.json` içindeki `Netsis:Adres` ala
 |---|---|
 | `src/Server/Akis/Kutular.cs` | Çizimdeki kutular, onaycı kuralları |
 | `src/Server/Akis/HazirAkislar.cs` | İlk açılışta yüklenen iki çizim |
-| `src/Server/SatinAlmaServisi.cs` | Belge açma, akışı başlatma, kararı akışa iletme |
+| `src/Server/SatinAlmaServisi.cs` | Taslak kaydetme, akışı başlatma, kararı akışa iletme |
+| `src/Server/Ekranlar` | Blazor Server ekranları: `TalepFormu`, `TeklifFormu`, `OnayPaneli` |
+| `src/Server/Uclar.cs` | Formları ayrı projede olanlar için API |
 | `src/Server/Netsis/NetsisIstemcisi.cs` | Netsis REST çağrıları |
-| `src/Server/wwwroot/satinalma` | Satın alma ekranı |
 | `src/Studio` | Elsa çizim ekranı |
 
 ## Canlıya geçmeden önce
 
-- **Oturum:** Satın alma ekranında kullanıcı `X-User-Id` başlığından okunur, herkes herkesin yerine geçebilir. `Uclar.cs` içindeki `KullaniciAsync` kendi oturum sisteminize bağlanmalı, okuma uçlarına yetki eklenmeli.
+- **Oturum:** Örnekte herkes herkesin yerine geçebilir. `Oturum.cs` ve `Uclar.cs` içindeki `KullaniciAsync` kendi oturum sisteminize bağlanmalı, okumaya yetki eklenmeli.
 - **Veritabanı:** SQL Server için `Elsa.Persistence.EFCore.SqlServer` paketine geçin, kendi tablolarımız için EF Core migration ekleyin. Bu geçiş denenmedi.
 - **Eksikler:** E-posta bildirimi, vekâlet ve süre aşımı yok.

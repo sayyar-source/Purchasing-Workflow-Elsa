@@ -1,0 +1,47 @@
+@page "/satinalma/netsis"
+@using System.Text.Encodings.Web
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using SatinAlma.Netsis
+@inherits SatinAlmaSayfasi
+@inject NetsisAyarlari Ayar
+
+<PageTitle>Netsis'e yazılanlar</PageTitle>
+<h2>Netsis'e yazılanlar</h2>
+
+@if (!string.IsNullOrWhiteSpace(Ayar.Adres))
+{
+    <p>Gerçek Netsis servisi kullanılıyor. Belgeleri Netsis ekranından görebilirsiniz.</p>
+    return;
+}
+<section class="kart">
+    <div class="satir">
+        <span class="durum @(SahteNetsis.Acik ? "Onaylandi" : "Reddedildi")">@(SahteNetsis.Acik ? "Sahte Netsis açık" : "Sahte Netsis kapalı")</span>
+        <span class="soluk">Kapatıp bir belgeyi onaylayın, aktarım hatasını ve tekrar denemeyi görün.</span>
+        <button class="sag" @onclick="() => SahteNetsis.Acik = !SahteNetsis.Acik">@(SahteNetsis.Acik ? "Netsis'i kapat" : "Netsis'i aç")</button>
+    </div>
+</section>
+@if (kayitlar is { Count: 0 })
+{
+    <p class="bos">Henüz belge yazılmadı.</p>
+}
+@foreach (var k in kayitlar ?? [])
+{
+    <section class="kart" @key="k.Id">
+        <div class="satir"><h3>@(k.FaturaTip == 12 ? "Satın alma talebi" : "Satıcı siparişi")</h3><span>@k.No</span></div>
+        <details><summary>Gönderilen veri</summary><pre>@JsonNode.Parse(k.Govde)!.ToJsonString(bicim)</pre></details>
+    </section>
+}
+
+@code {
+    private static readonly JsonSerializerOptions bicim = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private List<SahteNetsisBelge>? kayitlar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Yukle();
+        Yenile(Yukle);
+    }
+
+    private async Task Yukle() => kayitlar = await Islem.Oku(db => db.SahteNetsis.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync());
+}
