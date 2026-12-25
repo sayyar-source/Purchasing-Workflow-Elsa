@@ -2,7 +2,7 @@
 
 **Akış motoru:** [Elsa Workflows](https://github.com/elsa-workflows/elsa-core) 3.11.3 · **Çizim ekranı:** Elsa Studio · ASP.NET Core 10, SQLite
 
-Satın alma ekranı ve çizim ekranı aynı uygulamanın içindedir. Aynı sürecin kendi onay motorumuz ve React Flow ile yazılmış hali: [Purchasing-Workflow](https://github.com/sayyar-source/Purchasing-Workflow). İki proje birbirinden bağımsızdır, aynı anda çalışabilir.
+Satın alma ekranı ve çizim ekranı aynı uygulamanın içindedir. Aynı sürecin kendi onay motorumuz ve React Flow ile yazılmış hali: [Purchasing-Workflow-ReactFlow](https://github.com/sayyar-source/Purchasing-Workflow-ReactFlow). İki proje birbirinden bağımsızdır, aynı anda çalışabilir.
 
 ## Çalıştırma
 
