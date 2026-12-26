@@ -13,7 +13,7 @@ Gereken: .NET 10 SDK. `calistir.cmd` dosyasına çift tıklayın ya da `dotnet r
 | Satın alma: talep, teklif, onay | http://localhost:5090/satinalma/ |
 | Akış çizimi (Elsa) | http://localhost:5090/workflows/definitions |
 
-Çizim ekranı giriş ister. Kullanıcı adı `admin`, şifre ilk açılışta üretilir ve siyah komut penceresinde yazar (`src/Server/veriler/giris.json` dosyasında da durur). Satın alma ekranında şifre yoktur, kullanıcıyı sağ üstten değiştirirsiniz.
+Çizim ekranı giriş ister. Kullanıcı adı `admin`, şifre ilk açılışta üretilir ve siyah komut penceresinde yazar (`src/Server/veriler/giris.json` dosyasında da durur). Bu bilgisayarda denerken giriş formu dolu gelir, **Sign in** düğmesine basmanız yeterlidir. Canlı ortamda (`ASPNETCORE_ENVIRONMENT` değeri `Development` değilse) ve başka bilgisayardan açınca form boş gelir. Satın alma ekranında şifre yoktur, kullanıcıyı sağ üstten değiştirirsiniz.
 
 Baştan başlamak için uygulamayı kapatıp `src/Server/veriler` klasörünü silin. Çizimleriniz ve şifre de silinir.
 

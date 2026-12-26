@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -77,6 +78,7 @@ app.UseWorkflows();
 app.MapSatinAlma();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 if (string.IsNullOrWhiteSpace(netsis.Adres)) app.MapSahteNetsis();
+if (app.Environment.IsDevelopment()) app.MapGet("/yerel-giris", (HttpContext c) => YerelGiris(c, giris));
 app.MapFallbackToFile("index.html");
 
 app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine($"""
@@ -89,6 +91,16 @@ app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine($"""
 
     """));
 app.Run();
+
+// Çizim ekranının giriş formu dolu gelsin diye şifreyi verir. Yalnızca geliştirme ortamında ve isteği yapan bu bilgisayarsa çalışır.
+static IResult YerelGiris(HttpContext c, Giris giris)
+{
+    c.Response.Headers.CacheControl = "no-store";
+    var yerel = c.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
+        && c.Request.Host.Host is "localhost" or "127.0.0.1"
+        && !c.Request.Headers.Keys.Any(k => k is "Forwarded" || k.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase));
+    return yerel ? Results.Ok(new { giris.KullaniciAdi, giris.Sifre }) : Results.NotFound();
+}
 
 /// <summary>Elsa hazır şifreyle gelmez. İlk açılışta bu bilgisayara özel bir şifre ve imza anahtarı üretilir.</summary>
 record Giris(string KullaniciAdi, string Sifre, string ImzaAnahtari)
