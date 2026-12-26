@@ -64,5 +64,11 @@ public abstract class SatinAlmaSayfasi : ComponentBase, IDisposable
 
     public static string Tl(decimal tutar) => tutar.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
 
+    /// <summary>Miktarı gereksiz sıfırlar olmadan yazar, ör. 2 veya 1,5.</summary>
+    public static string Sayi(decimal d) => d.ToString("#,0.####", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+
+    /// <summary>Sondaki sıfırları atar, sayı kutusunda 2.0 yerine 2 görünür.</summary>
+    public static decimal Sade(decimal d) => d / 1.0000000000000000000000000000m;
+
     public static string FormAdresi(Belge b) => $"satinalma/{(b.Tur == BelgeTuru.Talep ? "talep" : "teklif")}/{b.Id}";
 }

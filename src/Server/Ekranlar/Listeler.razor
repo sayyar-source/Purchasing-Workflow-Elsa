@@ -17,12 +17,12 @@
     var gorev = gorevler.FirstOrDefault(g => g.BelgeId == b.Id);
     <a class="kart liste" @key="b.Id" href="@FormAdresi(b)">
         <span class="satir">
-            <strong>@b.Tur @b.Id: @b.Urun</strong>
+            <strong>@b.Tur @b.Id: @b.Ozet</strong>
             <span class="durum @b.Durum">@DurumAdi(b.Durum)</span>
             <strong class="sag">@Tl(b.Tutar)</strong>
         </span>
         <span class="soluk">
-            @b.Miktar adet, açan @Oturum.Ad(b.AcanId)@(gorev is null ? "" : $". {gorev.Ad}: {string.Join(" veya ", gorev.Adaylar.Select(a => Oturum.Ad(a)))}")
+            @Adet(b), açan @Oturum.Ad(b.AcanId)@(gorev is null ? "" : $". {gorev.Ad}: {string.Join(" veya ", gorev.Adaylar.Select(a => Oturum.Ad(a)))}")
         </span>
     </a>
 }
@@ -34,6 +34,8 @@
     private List<Gorev> gorevler = [];
     private bool Bekleyenler => Liste is not ("talepler" or "teklifler");
     private string Baslik => Liste switch { "talepler" => "Talepler", "teklifler" => "Teklifler", _ => "Sizi bekleyenler" };
+
+    private static string Adet(Belge b) => b.Kalemler is [var k] ? $"{Sayi(k.Miktar)} {k.Birim}" : $"{b.Kalemler.Count} kalem";
 
     protected override void OnInitialized() => Yenile(Yukle);
     protected override Task OnParametersSetAsync() => Yukle();

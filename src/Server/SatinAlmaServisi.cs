@@ -10,11 +10,14 @@ namespace SatinAlma;
 
 public class KuralHatasi(string mesaj) : Exception(mesaj);
 
-public record TalepIstegi(string StokKodu, string Urun, int Miktar, decimal BirimFiyat, string? Aciklama);
-public record TeklifIstegi(string CariKodu, decimal BirimFiyat, string? Aciklama);
+public record KalemIstegi(string Urun, string StokKodu, decimal Miktar, string Birim, decimal BirimFiyat);
+public record TalepIstegi(List<KalemIstegi> Kalemler, DateOnly? TeslimTarihi, string? ProjeKodu, string? Aciklama);
+/// <param name="Fiyatlar">Talebin satırlarıyla aynı sırada birim fiyatlar.</param>
+public record TeklifIstegi(string CariKodu, List<decimal> Fiyatlar, DateOnly? TeslimTarihi, string? Aciklama);
 public record KararIstegi(string Karar, string? Not, DuzeltmeIstegi? Duzeltme);
 public record KullaniciIstegi(string Ad, string Unvan, string KullaniciAdi, string Rol, int? AmirId, bool Yonetici, bool Aktif, string? YeniSifre);
-public record DuzeltmeIstegi(string StokKodu, int Miktar, decimal BirimFiyat, string? CariKodu, string? Aciklama);
+/// <summary>Revizede belgenin yeni hali. Netsis hatasında yalnızca kodlar kullanılır.</summary>
+public record DuzeltmeIstegi(List<KalemIstegi> Kalemler, string? CariKodu, DateOnly? TeslimTarihi, string? ProjeKodu, string? Aciklama);
 
 /// <summary>Belgeyi kaydeder, Elsa akışını başlatır ve verilen kararı akışa iletir.</summary>
 public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer devamEttirici)
@@ -22,23 +25,21 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
     /// <summary>Talebi taslak olarak kaydeder, akış başlamaz. id verilirse var olan taslağı günceller.</summary>
     public async Task<int> TalepKaydetAsync(int kullaniciId, TalepIstegi i, int? id = null)
     {
-        Kontrol(i.StokKodu, i.Miktar, i.BirimFiyat);
-        if (string.IsNullOrWhiteSpace(i.Urun)) throw new KuralHatasi("Ürün adı yazın.");
+        Kontrol(i.Kalemler);
         var belge = id is null
-            ? db.Belgeler.Add(new Belge { Tur = BelgeTuru.Talep, AcanId = kullaniciId, StokKodu = "", Urun = "" }).Entity
+            ? db.Belgeler.Add(new Belge { Tur = BelgeTuru.Talep, AcanId = kullaniciId }).Entity
             : await TaslakAsync(id.Value, kullaniciId, BelgeTuru.Talep);
-        (belge.StokKodu, belge.Urun, belge.Miktar, belge.BirimFiyat, belge.Aciklama) =
-            (i.StokKodu.Trim(), i.Urun.Trim(), i.Miktar, i.BirimFiyat, i.Aciklama);
+        KalemleriYaz(belge, i.Kalemler);
+        (belge.TeslimTarihi, belge.ProjeKodu, belge.Aciklama) = (i.TeslimTarihi, Duzelt(i.ProjeKodu), i.Aciklama);
         await db.SaveChangesAsync();
         return belge.Id;
     }
 
-    /// <summary>Onaylanmış talebe teklifi taslak olarak kaydeder. Stok, ürün ve miktar talepten gelir.</summary>
+    /// <summary>Onaylanmış talebe teklifi taslak olarak kaydeder. Satırlar ve proje kodu talepten gelir.</summary>
     public async Task<int> TeklifKaydetAsync(int kullaniciId, int talepId, TeklifIstegi i, int? id = null)
     {
         var talep = await db.Belgeler.SingleOrDefaultAsync(b => b.Id == talepId && b.Tur == BelgeTuru.Talep)
                     ?? throw new KuralHatasi("Talep bulunamadı.");
-        Kontrol(talep.StokKodu, talep.Miktar, i.BirimFiyat);
         if (string.IsNullOrWhiteSpace(i.CariKodu)) throw new KuralHatasi("Satıcının cari kodunu yazın.");
         Belge belge;
         if (id is null)
@@ -50,16 +51,17 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
                 throw new KuralHatasi("Bu talebin taslak, açık veya onaylanmış bir teklifi var.");
             belge = db.Belgeler.Add(new Belge
             {
-                Tur = BelgeTuru.Teklif, TalepId = talepId, AcanId = kullaniciId,
-                StokKodu = talep.StokKodu, Urun = talep.Urun, Miktar = talep.Miktar
+                Tur = BelgeTuru.Teklif, TalepId = talepId, AcanId = kullaniciId, ProjeKodu = talep.ProjeKodu
             }).Entity;
+            KalemleriYaz(belge, Istek(talep));
         }
         else
         {
             belge = await TaslakAsync(id.Value, kullaniciId, BelgeTuru.Teklif);
             if (belge.TalepId != talepId) throw new KuralHatasi("Teklif bu talebe ait değil.");
         }
-        (belge.CariKodu, belge.BirimFiyat, belge.Aciklama) = (i.CariKodu.Trim(), i.BirimFiyat, i.Aciklama);
+        FiyatlariYaz(belge, i.Fiyatlar);
+        (belge.CariKodu, belge.TeslimTarihi, belge.Aciklama) = (i.CariKodu.Trim(), i.TeslimTarihi, i.Aciklama);
         await db.SaveChangesAsync();
         return belge.Id;
     }
@@ -89,7 +91,7 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
             {
                 // Her zaman yayındaki son çizim kullanılır. Başlamış akışlar kendi çizimleriyle biter.
                 WorkflowDefinitionHandle = WorkflowDefinitionHandle.ByDefinitionId(HazirAkislar.AkisAdi(belge.Tur), VersionOptions.Published),
-                Name = $"{belge.Tur} {belge.Id}: {belge.Urun}",
+                Name = $"{belge.Tur} {belge.Id}: {belge.Ozet}",
                 CorrelationId = $"{belge.Tur}-{belge.Id}",
                 Input = new Dictionary<string, object> { [SatinAlmaKutusu.BelgeIdGirdisi] = belge.Id }
             });
@@ -127,7 +129,14 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
         if (i.Karar is Onay.Reddet or Onay.Revize && string.IsNullOrWhiteSpace(i.Not))
             throw new KuralHatasi("Reddetme ve revize için açıklama yazın.");
         if (i.Duzeltme is not null && gorev.Tur == GorevTuru.Onay) throw new KuralHatasi("Onay adımında belge değiştirilemez.");
-        if (i.Duzeltme is { } d) Kontrol(d.StokKodu, d.Miktar, d.BirimFiyat);
+        if (i.Duzeltme is { } d)
+        {
+            Kontrol(d.Kalemler);
+            // Yalnızca talep revizesinde satır eklenip silinebilir.
+            var talepRevizesi = gorev.Tur == GorevTuru.Revize && await db.Belgeler.AnyAsync(b => b.Id == gorev.BelgeId && b.Tur == BelgeTuru.Talep);
+            if (!talepRevizesi && d.Kalemler.Count != await db.Set<Kalem>().CountAsync(k => k.BelgeId == gorev.BelgeId))
+                throw new KuralHatasi("Bu adımda satır eklenemez veya silinemez.");
+        }
 
         // İki kişi aynı anda karar verirse yalnızca biri görevi kapatabilir.
         var kapandi = await db.Gorevler.Where(g => g.Id == gorevId && g.Kapandi == null)
@@ -137,11 +146,23 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
         if (i.Duzeltme is { } yeni)
         {
             var belge = await db.Belgeler.SingleAsync(b => b.Id == gorev.BelgeId);
-            belge.StokKodu = yeni.StokKodu.Trim();
-            if (belge.Tur == BelgeTuru.Teklif && !string.IsNullOrWhiteSpace(yeni.CariKodu)) belge.CariKodu = yeni.CariKodu.Trim();
-            // Netsis hatasında yalnızca kodlar düzeltilir. Miktar ve fiyat onaylandığı gibi kalır.
+            if (belge.Tur == BelgeTuru.Teklif && Duzelt(yeni.CariKodu) is { } cari) belge.CariKodu = cari;
             if (gorev.Tur == GorevTuru.Revize)
-                (belge.Miktar, belge.BirimFiyat, belge.Aciklama) = (yeni.Miktar, yeni.BirimFiyat, yeni.Aciklama);
+            {
+                if (belge.Tur == BelgeTuru.Talep)
+                {
+                    KalemleriYaz(belge, yeni.Kalemler);
+                    belge.ProjeKodu = Duzelt(yeni.ProjeKodu);
+                }
+                else FiyatlariYaz(belge, yeni.Kalemler.Select(k => k.BirimFiyat).ToList());
+                (belge.TeslimTarihi, belge.Aciklama) = (yeni.TeslimTarihi, yeni.Aciklama);
+            }
+            else
+            {
+                // Netsis hatasında yalnızca kodlar düzeltilir. Miktar ve fiyat onaylandığı gibi kalır.
+                belge.ProjeKodu = Duzelt(yeni.ProjeKodu);
+                foreach (var k in belge.Kalemler) k.StokKodu = yeni.Kalemler[k.Sira - 1].StokKodu.Trim();
+            }
         }
         db.Yaz(gorev.BelgeId, gorev.Ad, i.Karar, kullaniciId, i.Not);
         await db.SaveChangesAsync();
@@ -177,9 +198,44 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
         await db.SaveChangesAsync();
     }
 
-    private static void Kontrol(string stokKodu, int miktar, decimal fiyat)
+    private static string? Duzelt(string? yazi) => string.IsNullOrWhiteSpace(yazi) ? null : yazi.Trim();
+
+    /// <summary>Belgenin satırlarını istek haline çevirir. Teklif açarken ve düzeltme gönderirken kullanılır.</summary>
+    public static List<KalemIstegi> Istek(Belge b) =>
+        b.Kalemler.OrderBy(k => k.Sira).Select(k => new KalemIstegi(k.Urun, k.StokKodu, k.Miktar, k.Birim, k.BirimFiyat)).ToList();
+
+    private static void KalemleriYaz(Belge belge, List<KalemIstegi> yeni)
     {
-        if (string.IsNullOrWhiteSpace(stokKodu)) throw new KuralHatasi("Stok kodunu yazın.");
-        if (miktar <= 0 || fiyat <= 0) throw new KuralHatasi("Miktar ve fiyat sıfırdan büyük olmalı.");
+        belge.Kalemler.RemoveAll(k => k.Sira > yeni.Count);
+        foreach (var (sira, i) in yeni.Index().Select(x => (x.Index + 1, x.Item)))
+        {
+            var k = belge.Kalemler.Find(x => x.Sira == sira);
+            if (k is null) belge.Kalemler.Add(k = new Kalem { Sira = sira, Urun = "", StokKodu = "", Birim = "" });
+            (k.Urun, k.StokKodu, k.Miktar, k.Birim, k.BirimFiyat) = (i.Urun.Trim(), i.StokKodu.Trim(), i.Miktar, i.Birim.Trim(), i.BirimFiyat);
+        }
+    }
+
+    private static void FiyatlariYaz(Belge belge, List<decimal>? fiyatlar)
+    {
+        if (fiyatlar?.Count != belge.Kalemler.Count) throw new KuralHatasi("Her satır için fiyat yazın.");
+        foreach (var k in belge.Kalemler.OrderBy(k => k.Sira))
+        {
+            k.BirimFiyat = fiyatlar[k.Sira - 1];
+            if (k.BirimFiyat <= 0) throw new KuralHatasi($"{k.Sira}. satır: fiyat sıfırdan büyük olmalı.");
+        }
+    }
+
+    private static void Kontrol(List<KalemIstegi>? kalemler)
+    {
+        if (kalemler is not { Count: > 0 }) throw new KuralHatasi("En az bir satır ekleyin.");
+        foreach (var (i, k) in kalemler.Index())
+        {
+            var hata = string.IsNullOrWhiteSpace(k.Urun) ? "ürün adını yazın"
+                : string.IsNullOrWhiteSpace(k.StokKodu) ? "stok kodunu yazın"
+                : string.IsNullOrWhiteSpace(k.Birim) ? "birim seçin"
+                : k.Miktar <= 0 ? "miktar sıfırdan büyük olmalı"
+                : k.BirimFiyat <= 0 ? "fiyat sıfırdan büyük olmalı" : null;
+            if (hata is not null) throw new KuralHatasi($"{i + 1}. satır: {hata}.");
+        }
     }
 }

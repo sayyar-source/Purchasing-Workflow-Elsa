@@ -34,8 +34,8 @@ public static class SahteNetsis
             var tip = govde["FaturaTip"]!.GetValue<int>();
             if (no.Length != 15) return Hatali(700, "Belge numarası 15 karakter olmalıdır.");
             if (!cari.StartsWith("320-")) return Hatali(500, $"{cari} için cari kod bulunamadı");
-            var stok = govde["Kalems"]![0]!["StokKodu"]!.ToString();
-            if (!stok.StartsWith("STK")) return Hatali(203, $"Kalem :{stok} Geçersiz kalem bilgisi");
+            var gecersiz = govde["Kalems"]!.AsArray().Select(k => k!["StokKodu"]!.ToString()).FirstOrDefault(s => !s.StartsWith("STK"));
+            if (gecersiz is not null) return Hatali(203, $"Kalem :{gecersiz} Geçersiz kalem bilgisi");
             if (await db.SahteNetsis.AnyAsync(x => x.FaturaTip == tip && x.No == no && x.CariKod == cari))
                 return Hatali(402, $"{no} Nolu Evrak Daha önceden kaydedilmiş");
             db.SahteNetsis.Add(new SahteNetsisBelge

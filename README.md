@@ -19,6 +19,14 @@ Satın alma ekranına kullanıcı adı ve şifreyle girilir. İlk yönetici (`ze
 
 Baştan başlamak için uygulamayı kapatıp `src/Server/veriler` klasörünü silin. Çizimleriniz ve şifre de silinir.
 
+## Talep ve teklif formu
+
+Bir talepte birden fazla ürün satırı olabilir. Her satırda ürün, stok kodu, miktar, birim ve tahmini birim fiyat, belgenin tamamında teslim tarihi, proje kodu ve açıklama bulunur. Teklif, talebin satırlarını alır ve her satıra fiyat ister. Limit kontrolü satırların toplamına bakar.
+
+- **Birim listesi** `TalepFormu.razor` içindeki `Birimler` dizisindedir.
+- **Yeni alan eklemek için** `Belge` veya `Kalem` sınıfına (`Veri/Db.cs`), istek kaydına (`SatinAlmaServisi.cs`) ve forma ekleyin. Var olan veritabanı için `Db.HazirlaAsync` içine `ALTER TABLE` satırı yazın.
+- **Bir teklif bütün satırları kapsar.** Satırları farklı satıcılara bölmek bu örnekte yok.
+
 ## Kendi Blazor formunuzu bağlama
 
 Form ile akış arasındaki tek bağ belge numarasıdır. **Kaydet** belgeyi taslak yapar, akış başlamaz. **Onaya gönder** belge numarasını akışa verir ve süreci başlatır.
@@ -56,6 +64,13 @@ Aynı işlerin API hali de var. Kullanıcı giriş çerezinden okunur; yerel den
 | Bekleyen görevler | `GET /api/belgeler` |
 | Karar ver, tekrar gönder | `POST /api/gorevler/{id}/karar` |
 
+Talep gövdesi, teklifte `kalemler` yerine satır sırasıyla `fiyatlar` ve `cariKodu` gider:
+
+```json
+{ "kalemler": [ { "urun": "Eldiven", "stokKodu": "STK-004", "miktar": 10, "birim": "Adet", "birimFiyat": 25 } ],
+  "teslimTarihi": "2027-02-01", "projeKodu": "P-7", "aciklama": "Depo için" }
+```
+
 Talep ve teklif iki ayrı akıştır, `TalepId` ile bağlanır. Teklif reddedilince talep onaylı kalır ve yeni teklif açılabilir.
 
 ## Akışı değiştirme
@@ -83,6 +98,8 @@ Uygulamanın içinde sahte bir Netsis servisi var. **Netsis'e yazılanlar** ekra
 
 Gerçek servise bağlanmak için `appsettings.json` içindeki `Netsis:Adres` alanına REST adresini yazın (ör. `http://sunucu:7070`). Şifreleri dosyaya yazmayın, ortam değişkeni verin: `Netsis__KullaniciAdi`, `Netsis__Sifre`, `Netsis__Sirket`, `Netsis__DbKullanici`, `Netsis__DbSifre`. **Gerçek Netsis ile henüz denenmedi**, önce test şirketinde deneyin. Özellikle talep için `FaturaTip` 12 ve firmanızın zorunlu alanları doğrulanmalı.
 
+- Her satır `Kalems` içinde ayrı kalem olur. Teslim tarihi `SIPARIS_TEST` ve `STra_testar`, proje kodu `Proje_Kodu` ve `ProjeKodu` alanlarına gider, boşsa gönderilmez.
+- Birim gönderilmez. Netsis'in miktarı stok kartının 1. ölçü birimiyle alacağı varsayıldı, formda farklı birim seçilecekse `Olcubr` alanını ekleyin.
 - Belge numarası (`WT...`, `WS...`) bir kez üretilir, tekrar denemede aynısı gider. Böylece ikinci belge oluşmaz.
 - `veriler` klasörünü silerseniz numaralar baştan başlar ve Netsis'teki eskilerle çakışır.
 - Entegrasyona ayrı bir Netsis kullanıcısı açın, aynı kullanıcının ikinci oturumu ilkini düşürür.

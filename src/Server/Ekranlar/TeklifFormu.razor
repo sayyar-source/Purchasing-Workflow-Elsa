@@ -7,16 +7,34 @@
 
 @if (talep is not null)
 {
-    <p><a href="@FormAdresi(talep)">Talep @talep.Id</a>: @((belge ?? talep).Miktar) adet @talep.Urun, @((belge ?? talep).StokKodu)</p>
+    <p><a href="@FormAdresi(talep)">Talep @talep.Id</a>: @talep.Ozet@((belge ?? talep).ProjeKodu is { } proje ? $", proje {proje}" : "")</p>
 
-    <EditForm Model="form" OnValidSubmit="Gonder" class="kart">
-        <DataAnnotationsValidator />
-        <fieldset class="form" disabled="@(Mesgul || !Acik)">
-            <label>Satıcı cari kodu <InputText @bind-Value="form.CariKodu" /><ValidationMessage For="() => form.CariKodu" /></label>
-            <label>Birim fiyat (TL) <InputNumber @bind-Value="form.BirimFiyat" step="0.01" /><ValidationMessage For="() => form.BirimFiyat" /></label>
-            <label class="tam">Açıklama <InputText @bind-Value="form.Aciklama" /></label>
+    <section class="kart">
+        <fieldset disabled="@(Mesgul || !Acik)">
+            <div class="form">
+                <label>Satıcı cari kodu <input @bind="form.CariKodu" /></label>
+                <label>Teslim tarihi <input type="date" @bind="form.TeslimTarihi" /></label>
+                <label class="tam">Açıklama <input @bind="form.Aciklama" /></label>
+            </div>
+            <table class="kalemler">
+                <thead>
+                    <tr><th>Ürün</th><th>Stok kodu</th><th>Miktar</th><th>Birim fiyat (TL)</th><th class="sayi">Tutar</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var (i, k) in Kalemler.Index())
+                    {
+                        <tr @key="k.Sira">
+                            <td data-ad="Ürün" class="genis">@k.Urun</td>
+                            <td data-ad="Stok kodu">@k.StokKodu</td>
+                            <td data-ad="Miktar">@Sayi(k.Miktar) @k.Birim</td>
+                            <td data-ad="Birim fiyat (TL)"><input type="number" step="any" min="0" aria-label="@k.Sira. satır fiyat" @bind="form.Fiyatlar[i]" /></td>
+                            <td data-ad="Tutar" class="sayi">@Tl(k.Miktar * (form.Fiyatlar[i] ?? 0))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="satir"><span class="sag">Toplam <strong>@Tl(Kalemler.Index().Sum(x => x.Item.Miktar * (form.Fiyatlar[x.Index] ?? 0)))</strong></span></div>
         </fieldset>
-        <p>Toplam <strong>@Tl(form.BirimFiyat * (belge ?? talep).Miktar)</strong></p>
         @if (Acik)
         {
             <div class="satir">
@@ -24,7 +42,7 @@
                 {
                     <button type="button" disabled="@Mesgul" @onclick="KaydetTiklandi">Kaydet</button>
                 }
-                <button class="ana" disabled="@Mesgul">@(gorev is null ? "Onaya gönder" : "Düzelt ve tekrar gönder")</button>
+                <button type="button" class="ana" disabled="@Mesgul" @onclick="Gonder">@(gorev is null ? "Onaya gönder" : "Düzelt ve tekrar gönder")</button>
                 @if (gorev is null && belge is not null)
                 {
                     <button type="button" class="ret" disabled="@Mesgul" @onclick="Sil">Taslağı sil</button>
@@ -39,7 +57,7 @@
         {
             <p class="uyari" role="alert">@Hata</p>
         }
-    </EditForm>
+    </section>
 
     @if (belge is not null)
     {
@@ -59,6 +77,9 @@
     private string Baslik => belge is null ? "Yeni teklif" : $"Teklif {belge.Id}";
     private bool Acik => belge is null ? Oturum.Uzman : belge.AcanId == Ben && (belge.Durum == BelgeDurumu.Taslak || gorev is not null);
 
+    /// <summary>Yeni teklifte talebin, kayıtlı teklifte teklifin kendi satırları.</summary>
+    private List<Kalem> Kalemler => (belge ?? talep)!.Kalemler.OrderBy(k => k.Sira).ToList();
+
     protected override Task OnParametersSetAsync() => talep is not null && belge?.Id == Id ? Task.CompletedTask : Yukle();
 
     private async Task Yukle()
@@ -73,14 +94,18 @@
                 await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(t => t.Id == talepId && t.Tur == BelgeTuru.Talep));
         });
         if (talep is null || Id is not null && belge is null) { Git.NavigateTo("satinalma/teklifler"); return; }
-        form = belge is null
-            ? new() { BirimFiyat = talep.BirimFiyat }
-            : new() { CariKodu = belge.CariKodu ?? "", BirimFiyat = belge.BirimFiyat, Aciklama = belge.Aciklama };
+        form = new()
+        {
+            CariKodu = belge?.CariKodu, Aciklama = belge?.Aciklama, TeslimTarihi = (belge ?? talep).TeslimTarihi,
+            Fiyatlar = Kalemler.Select(k => (decimal?)Sade(k.BirimFiyat)).ToArray()
+        };
     }
+
+    private List<decimal> Fiyatlar() => form.Fiyatlar.Select(f => f ?? 0).ToList();
 
     private async Task Kaydet()
     {
-        Id = await Islem.Yap(s => s.TeklifKaydetAsync(Ben, talep!.Id, new(form.CariKodu, form.BirimFiyat, form.Aciklama), belge?.Id));
+        Id = await Islem.Yap(s => s.TeklifKaydetAsync(Ben, talep!.Id, new(form.CariKodu ?? "", Fiyatlar(), form.TeslimTarihi, form.Aciklama), belge?.Id));
         await Yukle();
     }
 
@@ -97,7 +122,8 @@
         bilgi = null;
         if (gorev is not null)
             await Islem.Yap(s => s.KararVerAsync(gorev.Id, Ben, new(RevizeBekle.TekrarGonderildi, null,
-                new(belge!.StokKodu, belge.Miktar, form.BirimFiyat, form.CariKodu, form.Aciklama))));
+                new(SatinAlmaServisi.Istek(belge!).Zip(Fiyatlar(), (k, fiyat) => k with { BirimFiyat = fiyat }).ToList(),
+                    form.CariKodu, form.TeslimTarihi, null, form.Aciklama))));
         else
         {
             await Kaydet();
@@ -115,8 +141,9 @@
 
     private class Form
     {
-        [Required(ErrorMessage = "Satıcının cari kodunu yazın.")] public string CariKodu { get; set; } = "";
-        [Range(0.01, 1e12, ErrorMessage = "Fiyat sıfırdan büyük olmalı.")] public decimal BirimFiyat { get; set; }
+        public string? CariKodu { get; set; }
+        public decimal?[] Fiyatlar { get; set; } = [];
+        public DateOnly? TeslimTarihi { get; set; }
         public string? Aciklama { get; set; }
     }
 }

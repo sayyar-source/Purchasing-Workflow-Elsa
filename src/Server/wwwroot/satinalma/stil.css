@@ -40,9 +40,8 @@ button.revize { color: var(--revize); border-color: var(--revize); }
 button.ret { color: var(--ret); border-color: var(--ret); }
 label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
 label > input { font-size: 15px; font-weight: 400; }
-input:disabled { background: #f4f7f6; color: var(--yazi); opacity: 1; }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.validation-message { color: var(--ret); font-weight: 400; }
+input:disabled, select:disabled { background: #f4f7f6; color: var(--yazi); opacity: 1; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 14px; }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: start; }
 .tam { grid-column: 1 / -1; }
 .durum { padding: 2px 9px; border-radius: 5px; font-size: 13px; font-weight: 600; background: #e1ecf8; color: #194d89; }
@@ -62,3 +61,16 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 9px 10px 9px 0; border-bottom: 1px solid var(--cizgi); }
 th { font-size: 13px; color: var(--soluk); }
 tr:last-child td { border-bottom: 0; }
+.sayi { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kalemler th, .kalemler td { padding: 5px 8px 5px 0; border: 0; }
+.kalemler td.genis { width: 30%; }
+.kalemler select { min-width: 92px; }
+@media (max-width: 760px) {
+  .kalemler thead { display: none; }
+  .kalemler tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 14px 0; border-bottom: 1px solid var(--cizgi); }
+  .kalemler tr:first-child { padding-top: 0; }
+  .kalemler td { padding: 0; align-self: end; }
+  .kalemler td.genis { width: auto; grid-column: 1 / -1; }
+  .kalemler td[data-ad]::before { content: attr(data-ad); display: block; font-size: 13px; font-weight: 600; }
+  .kalemler .sayi { text-align: left; }
+}

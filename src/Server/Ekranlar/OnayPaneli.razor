@@ -34,7 +34,11 @@
         else if (gorev?.Tur == GorevTuru.NetsisHatasi)
         {
             <div class="form">
-                <label>Stok kodu <input @bind="stokKodu" /></label>
+                @foreach (var k in belge.Kalemler.OrderBy(k => k.Sira))
+                {
+                    <label @key="k.Sira">@k.Sira. satır stok kodu <input @bind="stokKodlari[k.Sira - 1]" /></label>
+                }
+                <label>Proje kodu <input @bind="projeKodu" /></label>
                 @if (belge.Tur == BelgeTuru.Teklif)
                 {
                     <label>Satıcı cari kodu <input @bind="cariKodu" /></label>
@@ -71,7 +75,8 @@
     private Belge? belge;
     private Gorev? gorev;
     private List<Gecmis> gecmis = [];
-    private string? not, stokKodu, cariKodu;
+    private string? not, projeKodu, cariKodu;
+    private string?[] stokKodlari = [];
     private bool Sirada => gorev?.Adaylar.Contains(Ben) == true;
 
     protected override async Task OnParametersSetAsync()
@@ -88,7 +93,11 @@
             await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(b => b.Id == BelgeId),
             await db.Gorevler.AsNoTracking().FirstOrDefaultAsync(g => g.BelgeId == BelgeId && g.Kapandi == null),
             await db.Gecmis.AsNoTracking().Where(g => g.BelgeId == BelgeId).OrderBy(g => g.Id).ToListAsync()));
-        if (gorev?.Id != eskiGorev) (not, stokKodu, cariKodu) = (null, belge?.StokKodu, belge?.CariKodu);
+        if (gorev?.Id != eskiGorev)
+        {
+            (not, projeKodu, cariKodu) = (null, belge?.ProjeKodu, belge?.CariKodu);
+            stokKodlari = belge?.Kalemler.OrderBy(k => k.Sira).Select(k => k.StokKodu).ToArray() ?? [];
+        }
         if (eskiDurum is not null && (eskiDurum != belge?.Durum || eskiGorev != gorev?.Id)) await Degisti.InvokeAsync();
     }
 
@@ -100,5 +109,7 @@
 
     // Netsis hatasında yalnızca kodlar düzeltilir. Miktar ve fiyat onaylandığı gibi kalır.
     private Task TekrarDene() =>
-        Karar(NetsisHatasiBekle.TekrarDene, new(stokKodu ?? "", belge!.Miktar, belge.BirimFiyat, cariKodu, belge.Aciklama));
+        Karar(NetsisHatasiBekle.TekrarDene, new(
+            SatinAlmaServisi.Istek(belge!).Zip(stokKodlari, (k, stok) => k with { StokKodu = stok ?? "" }).ToList(),
+            cariKodu, belge!.TeslimTarihi, projeKodu, belge.Aciklama));
 }

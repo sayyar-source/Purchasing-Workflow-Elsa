@@ -1,5 +1,7 @@
 using System.Net.Http.Headers;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using SatinAlma.Veri;
 
 namespace SatinAlma.Netsis;
@@ -26,6 +28,9 @@ public class NetsisIstemcisi(HttpClient http, NetsisAyarlari ayar, ILogger<Netsi
     // Netsis aynı kullanıcının ikinci oturumunda ilkini düşürür, bu yüzden aktarımlar sırayla yapılır.
     private static readonly SemaphoreSlim Sira = new(1, 1);
 
+    // Boş bırakılan teslim tarihi ve proje kodu hiç gönderilmez.
+    private static readonly JsonSerializerOptions Bicim = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
     /// <returns>Başarılıysa null, değilse kullanıcıya gösterilecek hata.</returns>
     public async Task<string?> YazAsync(Belge belge, CancellationToken ct)
     {
@@ -43,7 +48,7 @@ public class NetsisIstemcisi(HttpClient http, NetsisAyarlari ayar, ILogger<Netsi
                 catch (HttpRequestException e) { log.LogWarning(e, "Netsis oturumu kapatılamadı."); }
             }
         }
-        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException
+        catch (Exception e) when (e is HttpRequestException or JsonException
                                   || e is OperationCanceledException && !ct.IsCancellationRequested)
         {
             log.LogWarning(e, "Netsis'e aktarılamadı: belge {BelgeId}", belge.Id);
@@ -56,6 +61,7 @@ public class NetsisIstemcisi(HttpClient http, NetsisAyarlari ayar, ILogger<Netsi
     {
         var tip = belge.Tur == BelgeTuru.Talep ? AlisTalebi : SaticiSiparisi;
         var cari = belge.CariKodu ?? ayar.TalepCariKodu;
+        var teslim = belge.TeslimTarihi?.ToString("yyyy-MM-dd");
         var referans = $"WEB-{belge.Id}"; // Netsis ACIKLAMA alanı 20 karakterdir
         var yanit = await Oku(await http.PostAsJsonAsync("api/v2/ItemSlips", new
         {
@@ -64,13 +70,16 @@ public class NetsisIstemcisi(HttpClient http, NetsisAyarlari ayar, ILogger<Netsi
             FatUst = new
             {
                 Tip = tip, TIPI = 2, CariKod = cari, FATIRS_NO = belge.NetsisNo,
-                Tarih = belge.NetsisTarihi!.Value.ToString("yyyy-MM-dd"), ACIKLAMA = referans
+                Tarih = belge.NetsisTarihi!.Value.ToString("yyyy-MM-dd"), ACIKLAMA = referans,
+                SIPARIS_TEST = teslim, Proje_Kodu = belge.ProjeKodu
             },
-            Kalems = new[]
+            // Birim gönderilmez, Netsis miktarı stok kartının 1. ölçü birimiyle alır.
+            Kalems = belge.Kalemler.OrderBy(k => k.Sira).Select(k => new
             {
-                new { belge.StokKodu, STra_GCMIK = belge.Miktar, STra_BF = belge.BirimFiyat, DEPO_KODU = ayar.DepoKodu }
-            }
-        }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null }, ct), ct);
+                k.StokKodu, STra_GCMIK = k.Miktar, STra_BF = k.BirimFiyat, DEPO_KODU = ayar.DepoKodu,
+                STra_testar = teslim, belge.ProjeKodu
+            })
+        }, Bicim, ct), ct);
 
         // Netsis iş kuralı hatasında da HTTP 200 döner, sonuç IsSuccessful alanındadır.
         if (yanit["IsSuccessful"]?.GetValue<bool>() == true) return null;

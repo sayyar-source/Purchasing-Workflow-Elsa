@@ -31,8 +31,12 @@ public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur,
         await Kimlik.YoneticiSifresiAsync(db, sifre.Deger);
 
         var servis = scope.ServiceProvider.GetRequiredService<SatinAlmaServisi>();
-        await Ac(ayse, new("STK-001", "Dizüstü bilgisayar", 2, 35000, "Yeni başlayan iki mühendis için"));
-        var pompa = await Ac(burak, new("STK-002", "Hidrolik pompa", 1, 45000, "3. hattaki pompa arızalı"));
+        await Ac(ayse, new(
+        [
+            new("Dizüstü bilgisayar", "STK-001", 2, "Adet", 35000),
+            new("Kablosuz fare", "STK-003", 2, "Adet", 600)
+        ], null, null, "Yeni başlayan iki mühendis için"));
+        var pompa = await Ac(burak, new([new("Hidrolik pompa", "STK-002", 1, "Adet", 45000)], null, null, "3. hattaki pompa arızalı"));
         foreach (var onaylayan in new[] { elif, mehmet, zeynep })
         {
             var gorev = await db.Gorevler.AsNoTracking().SingleAsync(g => g.BelgeId == pompa && g.Kapandi == null, ct);

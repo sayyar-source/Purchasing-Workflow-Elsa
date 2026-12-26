@@ -7,14 +7,51 @@
 
 @if (yuklendi)
 {
-    <EditForm Model="form" OnValidSubmit="Gonder" class="kart">
-        <DataAnnotationsValidator />
-        <fieldset class="form" disabled="@(Mesgul || !Acik)">
-            <label>Ürün <InputText @bind-Value="form.Urun" disabled="@(gorev is not null)" /><ValidationMessage For="() => form.Urun" /></label>
-            <label>Stok kodu <InputText @bind-Value="form.StokKodu" /><ValidationMessage For="() => form.StokKodu" /></label>
-            <label>Miktar <InputNumber @bind-Value="form.Miktar" /><ValidationMessage For="() => form.Miktar" /></label>
-            <label>Tahmini birim fiyat (TL) <InputNumber @bind-Value="form.BirimFiyat" step="0.01" /><ValidationMessage For="() => form.BirimFiyat" /></label>
-            <label class="tam">Neden gerekli? <InputText @bind-Value="form.Aciklama" /></label>
+    <section class="kart">
+        <fieldset disabled="@(Mesgul || !Acik)">
+            <table class="kalemler">
+                <thead>
+                    <tr><th>Ürün</th><th>Stok kodu</th><th>Miktar</th><th>Birim</th><th>Tahmini birim fiyat (TL)</th><th class="sayi">Tutar</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var (i, k) in form.Kalemler.Index())
+                    {
+                        <tr @key="k">
+                            <td data-ad="Ürün" class="genis"><input aria-label="@(i + 1). satır ürün" @bind="k.Urun" /></td>
+                            <td data-ad="Stok kodu"><input aria-label="@(i + 1). satır stok kodu" @bind="k.StokKodu" /></td>
+                            <td data-ad="Miktar"><input type="number" step="any" min="0" aria-label="@(i + 1). satır miktar" @bind="k.Miktar" /></td>
+                            <td data-ad="Birim">
+                                <select aria-label="@(i + 1). satır birim" @bind="k.Birim">
+                                    @foreach (var b in Birimler.Append(k.Birim).Distinct())
+                                    {
+                                        <option value="@b">@b</option>
+                                    }
+                                </select>
+                            </td>
+                            <td data-ad="Tahmini birim fiyat (TL)"><input type="number" step="any" min="0" aria-label="@(i + 1). satır fiyat" @bind="k.BirimFiyat" /></td>
+                            <td data-ad="Tutar" class="sayi">@Tl(k.Tutar)</td>
+                            <td>
+                                @if (Acik && form.Kalemler.Count > 1)
+                                {
+                                    <button type="button" class="ret" aria-label="@(i + 1). satırı sil" @onclick="() => form.Kalemler.Remove(k)">Sil</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="satir">
+                @if (Acik)
+                {
+                    <button type="button" @onclick="() => form.Kalemler.Add(new())">Satır ekle</button>
+                }
+                <span class="sag">Toplam <strong>@Tl(form.Kalemler.Sum(k => k.Tutar))</strong></span>
+            </div>
+            <div class="form">
+                <label>İstenen teslim tarihi <input type="date" @bind="form.TeslimTarihi" /></label>
+                <label>Proje kodu <input @bind="form.ProjeKodu" /></label>
+                <label class="tam">Neden gerekli? <input @bind="form.Aciklama" /></label>
+            </div>
         </fieldset>
         @if (Acik)
         {
@@ -23,7 +60,7 @@
                 {
                     <button type="button" disabled="@Mesgul" @onclick="KaydetTiklandi">Kaydet</button>
                 }
-                <button class="ana" disabled="@Mesgul">@(gorev is null ? "Onaya gönder" : "Düzelt ve tekrar gönder")</button>
+                <button type="button" class="ana" disabled="@Mesgul" @onclick="Gonder">@(gorev is null ? "Onaya gönder" : "Düzelt ve tekrar gönder")</button>
                 @if (gorev is null && belge is not null)
                 {
                     <button type="button" class="ret" disabled="@Mesgul" @onclick="Sil">Taslağı sil</button>
@@ -38,7 +75,7 @@
         {
             <p class="uyari" role="alert">@Hata</p>
         }
-    </EditForm>
+    </section>
 
     @if (belge is not null)
     {
@@ -48,6 +85,9 @@
 }
 
 @code {
+    /// <summary>Birim listesini buradan değiştirebilirsiniz.</summary>
+    private static readonly string[] Birimler = ["Adet", "Kg", "Ton", "Litre", "Metre", "m²", "m³", "Paket", "Kutu", "Takım"];
+
     [Parameter] public int? Id { get; set; }
 
     private Form form = new();
@@ -71,15 +111,22 @@
         if (Id is not null && belge is null) { Git.NavigateTo("satinalma/talepler"); return; }
         form = belge is null ? new() : new()
         {
-            Urun = belge.Urun, StokKodu = belge.StokKodu, Miktar = belge.Miktar, BirimFiyat = belge.BirimFiyat, Aciklama = belge.Aciklama
+            Kalemler = belge.Kalemler.OrderBy(k => k.Sira).Select(k => new Satir
+            {
+                Urun = k.Urun, StokKodu = k.StokKodu, Miktar = Sade(k.Miktar), Birim = k.Birim, BirimFiyat = Sade(k.BirimFiyat)
+            }).ToList(),
+            TeslimTarihi = belge.TeslimTarihi, ProjeKodu = belge.ProjeKodu, Aciklama = belge.Aciklama
         };
         yuklendi = true;
     }
 
+    private List<KalemIstegi> Kalemler() =>
+        form.Kalemler.Select(k => new KalemIstegi(k.Urun ?? "", k.StokKodu ?? "", k.Miktar ?? 0, k.Birim, k.BirimFiyat ?? 0)).ToList();
+
     /// <summary>Taslağı kaydeder, akış başlamaz.</summary>
     private async Task Kaydet()
     {
-        Id = await Islem.Yap(s => s.TalepKaydetAsync(Ben, new(form.StokKodu, form.Urun, form.Miktar, form.BirimFiyat, form.Aciklama), belge?.Id));
+        Id = await Islem.Yap(s => s.TalepKaydetAsync(Ben, new(Kalemler(), form.TeslimTarihi, form.ProjeKodu, form.Aciklama), belge?.Id));
         await Yukle();
     }
 
@@ -97,7 +144,7 @@
         bilgi = null;
         if (gorev is not null)
             await Islem.Yap(s => s.KararVerAsync(gorev.Id, Ben, new(RevizeBekle.TekrarGonderildi, null,
-                new(form.StokKodu, form.Miktar, form.BirimFiyat, null, form.Aciklama))));
+                new(Kalemler(), null, form.TeslimTarihi, form.ProjeKodu, form.Aciklama))));
         else
         {
             await Kaydet();
@@ -115,10 +162,19 @@
 
     private class Form
     {
-        [Required(ErrorMessage = "Ürün adı yazın.")] public string Urun { get; set; } = "";
-        [Required(ErrorMessage = "Stok kodunu yazın.")] public string StokKodu { get; set; } = "";
-        [Range(1, int.MaxValue, ErrorMessage = "Miktar en az 1 olmalı.")] public int Miktar { get; set; } = 1;
-        [Range(0.01, 1e12, ErrorMessage = "Fiyat sıfırdan büyük olmalı.")] public decimal BirimFiyat { get; set; }
+        public List<Satir> Kalemler { get; set; } = [new()];
+        public DateOnly? TeslimTarihi { get; set; }
+        public string? ProjeKodu { get; set; }
         public string? Aciklama { get; set; }
+    }
+
+    private class Satir
+    {
+        public string? Urun { get; set; }
+        public string? StokKodu { get; set; }
+        public decimal? Miktar { get; set; } = 1;
+        public string Birim { get; set; } = Birimler[0];
+        public decimal? BirimFiyat { get; set; }
+        public decimal Tutar => (Miktar ?? 0) * (BirimFiyat ?? 0);
     }
 }
