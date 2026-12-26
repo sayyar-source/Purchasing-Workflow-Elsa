@@ -5,7 +5,7 @@ using SatinAlma.Veri;
 namespace SatinAlma;
 
 /// <summary>Akışları, deneme kullanıcılarını ve iki örnek talebi ilk açılışta ekler.</summary>
-public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur) : BackgroundService
+public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur, IlkSifre sifre) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -17,17 +17,18 @@ public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur)
         await scope.ServiceProvider.GetRequiredService<HazirAkislar>().YukleAsync(ct);
 
         var db = scope.ServiceProvider.GetRequiredService<Db>();
-        if (await db.Kullanicilar.AnyAsync(ct)) return;
+        if (await db.Kullanicilar.AnyAsync(ct)) { await Kimlik.YoneticiSifresiAsync(db, sifre.Deger); return; }
         const int ayse = 1, burak = 2, mehmet = 3, elif = 4, can = 5, murat = 6, zeynep = 7;
         db.Kullanicilar.AddRange(
-            new() { Id = ayse, Ad = "Ayşe Yılmaz", Unvan = "Üretim Mühendisi", Rol = Roller.Calisan, AmirId = mehmet },
-            new() { Id = burak, Ad = "Burak Demir", Unvan = "Bakım Teknisyeni", Rol = Roller.Calisan, AmirId = mehmet },
-            new() { Id = mehmet, Ad = "Mehmet Kaya", Unvan = "Üretim Müdürü", Rol = Roller.Mudur, AmirId = zeynep },
-            new() { Id = elif, Ad = "Elif Çelik", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
-            new() { Id = can, Ad = "Can Arslan", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
-            new() { Id = murat, Ad = "Murat Şahin", Unvan = "Satın Alma Müdürü", Rol = Roller.SatinAlmaMuduru, AmirId = zeynep },
-            new() { Id = zeynep, Ad = "Zeynep Aydın", Unvan = "Genel Müdür", Rol = Roller.UstYonetici });
+            new() { Id = ayse, KullaniciAdi = "ayse", Ad = "Ayşe Yılmaz", Unvan = "Üretim Mühendisi", Rol = Roller.Calisan, AmirId = mehmet },
+            new() { Id = burak, KullaniciAdi = "burak", Ad = "Burak Demir", Unvan = "Bakım Teknisyeni", Rol = Roller.Calisan, AmirId = mehmet },
+            new() { Id = mehmet, KullaniciAdi = "mehmet", Ad = "Mehmet Kaya", Unvan = "Üretim Müdürü", Rol = Roller.Mudur, AmirId = zeynep },
+            new() { Id = elif, KullaniciAdi = "elif", Ad = "Elif Çelik", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
+            new() { Id = can, KullaniciAdi = "can", Ad = "Can Arslan", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
+            new() { Id = murat, KullaniciAdi = "murat", Ad = "Murat Şahin", Unvan = "Satın Alma Müdürü", Rol = Roller.SatinAlmaMuduru, AmirId = zeynep },
+            new() { Id = zeynep, KullaniciAdi = "zeynep", Ad = "Zeynep Aydın", Unvan = "Genel Müdür", Rol = Roller.UstYonetici, Yonetici = true });
         await db.SaveChangesAsync(ct);
+        await Kimlik.YoneticiSifresiAsync(db, sifre.Deger);
 
         var servis = scope.ServiceProvider.GetRequiredService<SatinAlmaServisi>();
         await Ac(ayse, new("STK-001", "Dizüstü bilgisayar", 2, 35000, "Yeni başlayan iki mühendis için"));

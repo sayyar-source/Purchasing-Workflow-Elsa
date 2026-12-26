@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 
 namespace SatinAlma.Veri;
@@ -10,6 +11,12 @@ public static class Roller
 {
     public const string Calisan = "Calisan", SatinAlmaUzmani = "SatinAlmaUzmani", SatinAlmaMuduru = "SatinAlmaMuduru",
         Mudur = "Mudur", UstYonetici = "UstYonetici";
+
+    public static readonly Dictionary<string, string> Adlar = new()
+    {
+        [Calisan] = "Çalışan", [Mudur] = "Müdür", [SatinAlmaUzmani] = "Satın alma uzmanı",
+        [SatinAlmaMuduru] = "Satın alma müdürü", [UstYonetici] = "Üst yönetici"
+    };
 }
 
 public class Kullanici
@@ -19,6 +26,14 @@ public class Kullanici
     public required string Unvan { get; set; }
     public required string Rol { get; set; }
     public int? AmirId { get; set; }
+    /// <summary>Giriş adı, küçük harfle saklanır.</summary>
+    public string KullaniciAdi { get; set; } = "";
+    /// <summary>Şifrenin geri çevrilemeyen özeti. Boşsa kullanıcı şifreyle giremez.</summary>
+    [JsonIgnore] public string? SifreOzeti { get; set; }
+    /// <summary>Kullanıcı tanımlama ekranını açabilir.</summary>
+    public bool Yonetici { get; set; }
+    /// <summary>Kapatılan kullanıcı giremez ve yeni onaylarda aday olmaz. Geçmişi durur.</summary>
+    public bool Aktif { get; set; } = true;
 }
 
 /// <summary>Talep veya teklif. Taslakken akışı yoktur, onaya gönderilince başlar. Onay süreci Elsa'da yürür, burada yalnızca belge ve son durumu durur.</summary>
@@ -91,6 +106,7 @@ public class Db(DbContextOptions<Db> options) : DbContext(options)
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.Entity<Kullanici>().HasIndex(x => x.KullaniciAdi).IsUnique();
         b.Entity<Belge>().Property(x => x.Tur).HasConversion<string>();
         b.Entity<Belge>().Property(x => x.Durum).HasConversion<string>();
         b.Entity<Gorev>().Property(x => x.Tur).HasConversion<string>();
@@ -100,4 +116,29 @@ public class Db(DbContextOptions<Db> options) : DbContext(options)
 
     public void Yaz(int belgeId, string adim, string islem, int? kullaniciId = null, string? not = null) =>
         Gecmis.Add(new Gecmis { BelgeId = belgeId, Adim = adim, Islem = islem, KullaniciId = kullaniciId, Not = not });
+
+    /// <summary>Tabloları oluşturur. Kullanıcı girişi eklenmeden önce oluşmuş veritabanını veri silmeden yeniler.</summary>
+    public async Task HazirlaAsync()
+    {
+        if (await Database.EnsureCreatedAsync()) return;
+        var alanlar = await Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('Kullanicilar')").ToListAsync();
+        if (alanlar.Contains("KullaniciAdi")) return;
+
+        await using var islem = await Database.BeginTransactionAsync();
+        await Database.ExecuteSqlRawAsync("""
+            ALTER TABLE Kullanicilar ADD COLUMN KullaniciAdi TEXT NOT NULL DEFAULT '';
+            ALTER TABLE Kullanicilar ADD COLUMN SifreOzeti TEXT NULL;
+            ALTER TABLE Kullanicilar ADD COLUMN Yonetici INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE Kullanicilar ADD COLUMN Aktif INTEGER NOT NULL DEFAULT 1;
+            """);
+        string[] adlar = ["ayse", "burak", "mehmet", "elif", "can", "murat", "zeynep"];
+        foreach (var k in await Kullanicilar.OrderBy(k => k.Id).ToListAsync())
+        {
+            k.KullaniciAdi = k.Id <= adlar.Length ? adlar[k.Id - 1] : $"kullanici{k.Id}";
+            k.Yonetici = k.Rol == Roller.UstYonetici;
+        }
+        await SaveChangesAsync();
+        await Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX IX_Kullanicilar_KullaniciAdi ON Kullanicilar (KullaniciAdi)");
+        await islem.CommitAsync();
+    }
 }

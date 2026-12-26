@@ -1,12 +1,13 @@
-using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Elsa.Extensions;
 using Elsa.Persistence.EFCore.Extensions;
 using Elsa.Persistence.EFCore.Modules.Identity;
 using Elsa.Persistence.EFCore.Modules.Management;
 using Elsa.Persistence.EFCore.Modules.Runtime;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using SatinAlma;
 using SatinAlma.Akis;
@@ -52,6 +53,23 @@ builder.Services.AddSingleton<Islem>();
 builder.Services.AddScoped<Oturum>();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddHostedService<IlkAcilis>();
+builder.Services.AddSingleton(new IlkSifre(giris.Sifre));
+
+builder.Services.AddAuthentication().AddCookie(Kimlik.Sema, o =>
+{
+    o.LoginPath = Kimlik.GirisYolu;
+    o.ReturnUrlParameter = "donus";
+    o.Cookie.Name = "satinalma";
+    o.ExpireTimeSpan = TimeSpan.FromHours(10);
+    o.Events.OnValidatePrincipal = Kimlik.Dogrula;
+});
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("giris", c => RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString() ?? "",
+        _ => new() { PermitLimit = Kimlik.YerelDeneme(c) ? 1000 : 20, Window = TimeSpan.FromMinutes(1) }));
+});
 
 var netsis = builder.Configuration.GetSection("Netsis").Get<NetsisAyarlari>() ?? new();
 builder.Services.AddSingleton(netsis);
@@ -64,7 +82,7 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 
 var app = builder.Build();
 using (var scope = app.Services.CreateScope())
-    await scope.ServiceProvider.GetRequiredService<Db>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<Db>().HazirlaAsync();
 
 app.UseBlazorFrameworkFiles();
 app.UseDefaultFiles();
@@ -73,10 +91,17 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+app.UseRateLimiter();
 app.MapWorkflowsApi();
 app.UseWorkflows();
 app.MapSatinAlma();
-app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode()
+    .RequireAuthorization(p => p.AddAuthenticationSchemes(Kimlik.Sema).RequireAuthenticatedUser());
+app.MapPost("/satinalma/cikis", async (HttpContext c) =>
+{
+    await c.SignOutAsync(Kimlik.Sema);
+    return Results.LocalRedirect(Kimlik.GirisYolu);
+});
 if (string.IsNullOrWhiteSpace(netsis.Adres)) app.MapSahteNetsis();
 if (app.Environment.IsDevelopment()) app.MapGet("/yerel-giris", (HttpContext c) => YerelGiris(c, giris));
 app.MapFallbackToFile("index.html");
@@ -87,19 +112,17 @@ app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine($"""
       Satın alma ekranı : {adres}/satinalma/
       Akış çizim ekranı : {adres}/workflows/definitions
       Çizim ekranı girişi: {giris.KullaniciAdi} / {giris.Sifre}
+      Satın alma yöneticisi ilk açılışta aynı şifreyle girer (örnekte: zeynep)
     ------------------------------------------------------------
 
     """));
 app.Run();
 
-// Çizim ekranının giriş formu dolu gelsin diye şifreyi verir. Yalnızca geliştirme ortamında ve isteği yapan bu bilgisayarsa çalışır.
+// Çizim ekranının giriş formu dolu gelsin diye şifreyi verir. Canlı ortamda bu uç yoktur.
 static IResult YerelGiris(HttpContext c, Giris giris)
 {
     c.Response.Headers.CacheControl = "no-store";
-    var yerel = c.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
-        && c.Request.Host.Host is "localhost" or "127.0.0.1"
-        && !c.Request.Headers.Keys.Any(k => k is "Forwarded" || k.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase));
-    return yerel ? Results.Ok(new { giris.KullaniciAdi, giris.Sifre }) : Results.NotFound();
+    return Kimlik.YerelDeneme(c) ? Results.Ok(new { giris.KullaniciAdi, giris.Sifre }) : Results.NotFound();
 }
 
 /// <summary>Elsa hazır şifreyle gelmez. İlk açılışta bu bilgisayara özel bir şifre ve imza anahtarı üretilir.</summary>

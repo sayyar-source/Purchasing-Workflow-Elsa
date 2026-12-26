@@ -15,5 +15,7 @@
 </html>
 
 @code {
-    private readonly InteractiveServerRenderMode mod = new(prerender: false);
+    [CascadingParameter] private HttpContext Http { get; set; } = null!;
+    // Giriş sayfası çerez yazdığı için etkileşimsizdir, diğerleri Interactive Server çalışır.
+    private IComponentRenderMode? mod => Http.AcceptsInteractiveRouting() ? new InteractiveServerRenderMode(prerender: false) : null;
 }

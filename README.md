@@ -13,7 +13,9 @@ Gereken: .NET 10 SDK. `calistir.cmd` dosyasına çift tıklayın ya da `dotnet r
 | Satın alma: talep, teklif, onay | http://localhost:5090/satinalma/ |
 | Akış çizimi (Elsa) | http://localhost:5090/workflows/definitions |
 
-Çizim ekranı giriş ister. Kullanıcı adı `admin`, şifre ilk açılışta üretilir ve siyah komut penceresinde yazar (`src/Server/veriler/giris.json` dosyasında da durur). Bu bilgisayarda denerken giriş formu dolu gelir, **Sign in** düğmesine basmanız yeterlidir. Canlı ortamda (`ASPNETCORE_ENVIRONMENT` değeri `Development` değilse) ve başka bilgisayardan açınca form boş gelir. Satın alma ekranında şifre yoktur, kullanıcıyı sağ üstten değiştirirsiniz.
+Çizim ekranı giriş ister. Kullanıcı adı `admin`, şifre ilk açılışta üretilir ve siyah komut penceresinde yazar (`src/Server/veriler/giris.json` dosyasında da durur). Bu bilgisayarda denerken giriş formu dolu gelir, **Sign in** düğmesine basmanız yeterlidir. Canlı ortamda (`ASPNETCORE_ENVIRONMENT` değeri `Development` değilse) ve başka bilgisayardan açınca form boş gelir.
+
+Satın alma ekranına kullanıcı adı ve şifreyle girilir. İlk yönetici (`zeynep`) ilk açılışta çizim ekranıyla aynı şifreyi alır, diğer kullanıcıları ve şifrelerini **Kullanıcılar** ekranından tanımlar. Bu bilgisayarda denerken giriş ekranındaki ad düğmeleriyle şifresiz girebilirsiniz, canlı ortamda bu düğmeler yoktur.
 
 Baştan başlamak için uygulamayı kapatıp `src/Server/veriler` klasörünü silin. Çizimleriniz ve şifre de silinir.
 
@@ -42,9 +44,9 @@ Task Gonder() => Calistir(async () =>
 2. **Onay ekranı:** `<OnayPaneli>` formun altına eklenir. Durumu, onay, red ve revize düğmelerini ve geçmişi kendisi gösterir. `Degisti`, durum değişince formunuzu yeniden yükler.
 3. **Revize:** Belge geri dönünce form yeniden açılır. Gönderirken akış baştan başlatılmaz, bekleyen görev `KararVerAsync` ile kapatılır. Örneği `TalepFormu.razor` içindeki `Gonder` metodunda.
 4. **Servisi sayfaya doğrudan enjekte etmeyin.** Blazor Server'da DbContext sekme kapanana kadar yaşar, eski veri gösterir. `Islem.Yap` ve `Islem.Oku` her iş için yenisini açar.
-5. **Kullanıcı:** Örnekte `Oturum.KullaniciId` listeden seçilir. Sizde giriş yapan kullanıcıdan gelmeli.
+5. **Kullanıcı:** `Ben`, giriş yapan kullanıcının numarasıdır. Rol ve amir **Kullanıcılar** ekranında tanımlanır, onaycılar buna göre bulunur.
 
-Formlarınız ayrı bir projede kalacaksa aynı işi `HttpClient` ile yapın. `X-User-Id` başlığı kullanıcıyı belirtir:
+Aynı işlerin API hali de var. Kullanıcı giriş çerezinden okunur; yerel denemede `X-User-Id` başlığı da kabul edilir, canlı ortamda edilmez. Formlarınız ayrı bir uygulamada kalacaksa iki uygulama arasında ortak giriş kurmanız gerekir, bu örnekte yok.
 
 | İş | İstek |
 |---|---|
@@ -93,12 +95,14 @@ Gerçek servise bağlanmak için `appsettings.json` içindeki `Netsis:Adres` ala
 | `src/Server/Akis/HazirAkislar.cs` | İlk açılışta yüklenen iki çizim |
 | `src/Server/SatinAlmaServisi.cs` | Taslak kaydetme, akışı başlatma, kararı akışa iletme |
 | `src/Server/Ekranlar` | Blazor Server ekranları: `TalepFormu`, `TeklifFormu`, `OnayPaneli` |
-| `src/Server/Uclar.cs` | Formları ayrı projede olanlar için API |
+| `src/Server/Kimlik.cs` | Kullanıcı girişi ve şifre |
+| `src/Server/Uclar.cs` | Aynı işlerin API hali |
 | `src/Server/Netsis/NetsisIstemcisi.cs` | Netsis REST çağrıları |
 | `src/Studio` | Elsa çizim ekranı |
 
 ## Canlıya geçmeden önce
 
-- **Oturum:** Örnekte herkes herkesin yerine geçebilir. `Oturum.cs` ve `Uclar.cs` içindeki `KullaniciAsync` kendi oturum sisteminize bağlanmalı, okumaya yetki eklenmeli.
+- **Yetki:** Giriş yapan herkes bütün talep ve teklifleri görebilir. Gerekirse okumayı kişiye veya bölüme göre sınırlayın. Şirket hesabıyla giriş (Active Directory, Microsoft 365) yok.
+- **HTTPS:** Şifreler ağda açık gitmesin diye uygulamayı HTTPS arkasında yayınlayın. Ters vekil kullanırsanız giriş sınırı bütün kullanıcıları tek adres sayar, `UseForwardedHeaders` ekleyin.
 - **Veritabanı:** SQL Server için `Elsa.Persistence.EFCore.SqlServer` paketine geçin, kendi tablolarımız için EF Core migration ekleyin. Bu geçiş denenmedi.
 - **Eksikler:** E-posta bildirimi, vekâlet ve süre aşımı yok.

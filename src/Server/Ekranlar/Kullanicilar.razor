@@ -1,0 +1,111 @@
+@page "/satinalma/kullanicilar"
+@inherits SatinAlmaSayfasi
+
+<PageTitle>Kullanıcılar</PageTitle>
+<div class="satir">
+    <h2>Kullanıcılar</h2>
+    @if (form is null && Yetkili)
+    {
+        <button class="ana sag" @onclick="() => Ac(null)">Yeni kullanıcı</button>
+    }
+</div>
+
+@if (!Yetkili)
+{
+    <p>Bu ekranı yalnızca yönetici açabilir.</p>
+    return;
+}
+
+@if (form is not null)
+{
+    <EditForm Model="form" OnValidSubmit="Kaydet" class="kart">
+        <h3>@(id is null ? "Yeni kullanıcı" : form.Ad)</h3>
+        <fieldset class="form" disabled="@Mesgul">
+            <label>Ad soyad <InputText @bind-Value="form.Ad" /></label>
+            <label>Unvan <InputText @bind-Value="form.Unvan" /></label>
+            <label>Rol
+                <InputSelect @bind-Value="form.Rol">
+                    @foreach (var (kod, ad) in Roller.Adlar)
+                    {
+                        <option value="@kod">@ad</option>
+                    }
+                </InputSelect>
+            </label>
+            <label>Amiri
+                <InputSelect @bind-Value="form.AmirId">
+                    <option value="">Yok</option>
+                    @foreach (var k in Oturum.Kullanicilar.Where(k => k.Id != id && (k.Aktif || k.Id == form.AmirId)))
+                    {
+                        <option value="@k.Id">@k.Ad</option>
+                    }
+                </InputSelect>
+            </label>
+            <label>Kullanıcı adı <InputText @bind-Value="form.KullaniciAdi" autocomplete="off" /></label>
+            <label>@(id is null ? "Şifre" : "Yeni şifre (boşsa değişmez)") <InputText type="password" @bind-Value="form.YeniSifre" autocomplete="new-password" /></label>
+            <label class="onayli"><InputCheckbox @bind-Value="form.Yonetici" /> Yönetici (kullanıcı tanımlar)</label>
+            <label class="onayli"><InputCheckbox @bind-Value="form.Aktif" /> Aktif</label>
+        </fieldset>
+        <div class="satir">
+            <button class="ana" disabled="@Mesgul">Kaydet</button>
+            <button type="button" @onclick="() => form = null">Vazgeç</button>
+        </div>
+        @if (Hata is not null)
+        {
+            <p class="uyari" role="alert">@Hata</p>
+        }
+    </EditForm>
+}
+
+<div class="kart tablo">
+    <table>
+        <thead><tr><th>Ad soyad</th><th>Rol</th><th>Amiri</th><th>Kullanıcı adı</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var k in Oturum.Kullanicilar)
+            {
+                <tr @key="k.Id" class="@(k.Aktif ? "" : "soluk")">
+                    <td>@k.Ad <span class="soluk">@k.Unvan</span></td>
+                    <td>@Roller.Adlar.GetValueOrDefault(k.Rol, k.Rol)@(k.Yonetici ? ", yönetici" : "")</td>
+                    <td>@Oturum.Ad(k.AmirId)</td>
+                    <td>@k.KullaniciAdi@(!k.Aktif ? " (kapalı)" : k.SifreOzeti is null ? " (şifre yok)" : "")</td>
+                    <td><button @onclick="() => Ac(k)">Değiştir</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private Form? form;
+    private int? id;
+    private bool Yetkili => Oturum.Kullanici?.Yonetici == true;
+
+    private void Ac(Kullanici? k)
+    {
+        (id, Hata) = (k?.Id, null);
+        form = k is null ? new() : new()
+        {
+            Ad = k.Ad, Unvan = k.Unvan, KullaniciAdi = k.KullaniciAdi, Rol = k.Rol, AmirId = k.AmirId, Yonetici = k.Yonetici, Aktif = k.Aktif
+        };
+    }
+
+    private Task Kaydet() => Calistir(async () =>
+    {
+        var f = form!;
+        await Islem.Yap(s => s.KullaniciKaydetAsync(Ben,
+            new(f.Ad ?? "", f.Unvan ?? "", f.KullaniciAdi ?? "", f.Rol, f.AmirId, f.Yonetici, f.Aktif, f.YeniSifre), id));
+        Oturum.Kullanicilar = await Islem.Oku(db => db.Kullanicilar.AsNoTracking().OrderBy(k => k.Id).ToListAsync());
+        form = null;
+    });
+
+    private class Form
+    {
+        public string? Ad { get; set; }
+        public string? Unvan { get; set; }
+        public string? KullaniciAdi { get; set; }
+        public string? YeniSifre { get; set; }
+        public string Rol { get; set; } = Roller.Calisan;
+        public int? AmirId { get; set; }
+        public bool Yonetici { get; set; }
+        public bool Aktif { get; set; } = true;
+    }
+}

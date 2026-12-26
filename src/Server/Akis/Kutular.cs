@@ -74,7 +74,7 @@ public class Onay : SatinAlmaKutusu
             _ => throw new InvalidOperationException($"Bilinmeyen onaycı: {kural}")
         };
         // Kimse kendi belgesini onaylayamaz.
-        return await sorgu.Where(k => k.Id != belge.AcanId).Select(k => k.Id).ToListAsync();
+        return await sorgu.Where(k => k.Aktif && k.Id != belge.AcanId).Select(k => k.Id).ToListAsync();
     }
 }
 
@@ -137,7 +137,7 @@ public class NetsisHatasiBekle : SatinAlmaKutusu
 
     protected override async ValueTask ExecuteAsync(ActivityExecutionContext context) =>
         await Beklet(context, GorevTuru.NetsisHatasi, BelgeDurumu.NetsisHatasi, (db, _) =>
-            db.Kullanicilar.Where(k => k.Rol == Roller.SatinAlmaUzmani).Select(k => k.Id).ToListAsync());
+            db.Kullanicilar.Where(k => k.Aktif && k.Rol == Roller.SatinAlmaUzmani).Select(k => k.Id).ToListAsync());
 }
 
 [Activity("SatinAlma", "Satın Alma", "Belgeyi sonuçlandırır. Her akış bu kutuyla bitmelidir.", DisplayName = "Belge sonucu")]

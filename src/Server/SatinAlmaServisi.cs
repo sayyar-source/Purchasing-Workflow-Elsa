@@ -13,6 +13,7 @@ public class KuralHatasi(string mesaj) : Exception(mesaj);
 public record TalepIstegi(string StokKodu, string Urun, int Miktar, decimal BirimFiyat, string? Aciklama);
 public record TeklifIstegi(string CariKodu, decimal BirimFiyat, string? Aciklama);
 public record KararIstegi(string Karar, string? Not, DuzeltmeIstegi? Duzeltme);
+public record KullaniciIstegi(string Ad, string Unvan, string KullaniciAdi, string Rol, int? AmirId, bool Yonetici, bool Aktif, string? YeniSifre);
 public record DuzeltmeIstegi(string StokKodu, int Miktar, decimal BirimFiyat, string? CariKodu, string? Aciklama);
 
 /// <summary>Belgeyi kaydeder, Elsa akışını başlatır ve verilen kararı akışa iletir.</summary>
@@ -147,6 +148,33 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
 
         var sonuc = await devamEttirici.ResumeAsync(gorev.YerImiId, new Dictionary<string, object> { [SatinAlmaKutusu.KararGirdisi] = i.Karar });
         if (sonuc is null) throw new InvalidOperationException($"Akış devam ettirilemedi: görev {gorevId}.");
+    }
+
+    /// <summary>Kullanıcı ekler ya da değiştirir. Yalnızca yönetici yapabilir.</summary>
+    public async Task KullaniciKaydetAsync(int yapanId, KullaniciIstegi i, int? id = null)
+    {
+        if (!await db.Kullanicilar.AnyAsync(k => k.Id == yapanId && k.Yonetici && k.Aktif)) throw new KuralHatasi("Kullanıcıları yalnızca yönetici değiştirebilir.");
+        var ad = Kimlik.AdDuzelt(i.KullaniciAdi);
+        if (string.IsNullOrWhiteSpace(i.Ad) || ad == "") throw new KuralHatasi("Ad ve kullanıcı adı yazın.");
+        if (!Roller.Adlar.ContainsKey(i.Rol)) throw new KuralHatasi("Rol seçin.");
+        if (!string.IsNullOrEmpty(i.YeniSifre) && i.YeniSifre.Length < 8) throw new KuralHatasi("Şifre en az 8 karakter olmalı.");
+        if (id is null && string.IsNullOrEmpty(i.YeniSifre)) throw new KuralHatasi("Yeni kullanıcı için şifre yazın.");
+        if (await db.Kullanicilar.AnyAsync(k => k.KullaniciAdi == ad && k.Id != id)) throw new KuralHatasi("Bu kullanıcı adı başkasında var.");
+        if (i.AmirId is { } amir && (amir == id || !await db.Kullanicilar.AnyAsync(k => k.Id == amir))) throw new KuralHatasi("Amir olarak başka bir kullanıcı seçin.");
+        if (id == yapanId && !(i.Yonetici && i.Aktif)) throw new KuralHatasi("Kendi yönetici yetkinizi veya hesabınızı kapatamazsınız.");
+
+        var k = id is null
+            ? db.Kullanicilar.Add(new Kullanici { Ad = "", Unvan = "", Rol = "" }).Entity
+            : await db.Kullanicilar.SingleOrDefaultAsync(x => x.Id == id) ?? throw new KuralHatasi("Kullanıcı bulunamadı.");
+        if (k.Aktif && !i.Aktif)
+        {
+            // Kapatılan kişi tek karar verecek kişiyse belge sonsuza kadar bekler.
+            var takilan = (await db.Gorevler.Where(g => g.Kapandi == null).ToListAsync()).Where(g => g.Adaylar.All(a => a == id)).Select(g => g.BelgeId).ToList();
+            if (takilan.Count > 0) throw new KuralHatasi($"Bu kişinin kararını bekleyen belgeler var: {string.Join(", ", takilan)}. Önce onları sonuçlandırın.");
+        }
+        (k.Ad, k.Unvan, k.KullaniciAdi, k.Rol, k.AmirId, k.Yonetici, k.Aktif) = (i.Ad.Trim(), i.Unvan.Trim(), ad, i.Rol, i.AmirId, i.Yonetici, i.Aktif);
+        if (!string.IsNullOrEmpty(i.YeniSifre)) k.SifreOzeti = Kimlik.Ozetle(k, i.YeniSifre);
+        await db.SaveChangesAsync();
     }
 
     private static void Kontrol(string stokKodu, int miktar, decimal fiyat)

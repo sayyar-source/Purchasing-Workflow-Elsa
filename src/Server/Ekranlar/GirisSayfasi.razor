@@ -1,0 +1,57 @@
+@page "/satinalma/giris"
+@using Microsoft.AspNetCore.RateLimiting
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [EnableRateLimiting("giris")]
+@layout GirisDuzeni
+@inject Db Db
+@inject NavigationManager Git
+
+<PageTitle>Satın alma girişi</PageTitle>
+<form class="kart" method="post" @formname="giris" @onsubmit="Gir">
+    <AntiforgeryToken />
+    <h2>Satın alma</h2>
+    <label>Kullanıcı adı <input name="Ad" value="@Ad" autocomplete="username" autofocus /></label>
+    <label>Şifre <input name="Sifre" type="password" autocomplete="current-password" /></label>
+    @if (hata is not null)
+    {
+        <p class="uyari" role="alert">@hata</p>
+    }
+    <button class="ana">Giriş yap</button>
+    @if (deneme.Count > 0)
+    {
+        <h3>Yerel deneme: şifresiz gir</h3>
+        <div class="satir">
+            @foreach (var k in deneme)
+            {
+                <button name="DenemeId" value="@k.Id" title="@k.Unvan">@k.Ad</button>
+            }
+        </div>
+        <p class="soluk">Bu düğmeler yalnızca bu bilgisayarda denerken görünür.</p>
+    }
+</form>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = null!;
+    [SupplyParameterFromForm] private string? Ad { get; set; }
+    [SupplyParameterFromForm] private string? Sifre { get; set; }
+    [SupplyParameterFromForm] private int? DenemeId { get; set; }
+    [SupplyParameterFromQuery] private string? Donus { get; set; }
+
+    private List<Kullanici> deneme = [];
+    private string? hata;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Kimlik.YerelDeneme(Http)) deneme = await Db.Kullanicilar.Where(k => k.Aktif).OrderBy(k => k.Id).ToListAsync();
+    }
+
+    private async Task Gir()
+    {
+        var k = DenemeId is null ? await Kimlik.SifreyleBulAsync(Db, Ad, Sifre) : deneme.FirstOrDefault(x => x.Id == DenemeId);
+        if (k is null) { hata = "Kullanıcı adı veya şifre yanlış."; return; }
+        await Kimlik.GirAsync(Http, k);
+        // Yalnızca kendi ekranlarımıza dönülür, dışarıdan verilen adrese gidilmez.
+        Git.NavigateTo(Donus?.StartsWith("/satinalma/") == true && !Donus.StartsWith(Kimlik.GirisYolu) ? Donus : "/satinalma");
+    }
+}

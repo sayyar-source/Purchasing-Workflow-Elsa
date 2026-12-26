@@ -1,9 +1,10 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using SatinAlma.Veri;
 
 namespace SatinAlma;
 
-/// <summary>Formları ayrı bir projede olanlar için API. Bu projedeki Blazor ekranları servisi doğrudan çağırır.</summary>
+/// <summary>Aynı işlerin API hali. Blazor ekranları servisi doğrudan çağırır.</summary>
 public static class Uclar
 {
     public static void MapSatinAlma(this WebApplication app)
@@ -11,10 +12,15 @@ public static class Uclar
         var api = app.MapGroup("/api").AddEndpointFilter(async (c, next) =>
         {
             try { return await next(c); }
+            catch (GirisGerekli) { return Results.Json(new { hata = "Önce giriş yapın." }, statusCode: 401); }
             catch (KuralHatasi e) { return Results.BadRequest(new { hata = e.Message }); }
         });
 
-        api.MapGet("/kullanicilar", (Db db) => db.Kullanicilar.OrderBy(k => k.Id).ToListAsync());
+        api.MapGet("/kullanicilar", async (HttpContext c, Db db) =>
+        {
+            await KullaniciAsync(c, db);
+            return await db.Kullanicilar.OrderBy(k => k.Id).ToListAsync();
+        });
         api.MapGet("/belgeler", async (HttpContext c, Db db) =>
         {
             var ben = await KullaniciAsync(c, db);
@@ -24,7 +30,11 @@ public static class Uclar
                 Gorevler = await db.Gorevler.Where(g => g.Kapandi == null).ToListAsync()
             };
         });
-        api.MapGet("/belgeler/{id:int}/gecmis", (int id, Db db) => db.Gecmis.Where(g => g.BelgeId == id).OrderBy(g => g.Id).ToListAsync());
+        api.MapGet("/belgeler/{id:int}/gecmis", async (int id, HttpContext c, Db db) =>
+        {
+            await KullaniciAsync(c, db);
+            return await db.Gecmis.Where(g => g.BelgeId == id).OrderBy(g => g.Id).ToListAsync();
+        });
         api.MapPost("/talepler", async (TalepIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
             new { id = await s.TalepKaydetAsync(await KullaniciAsync(c, db), i) });
         api.MapPut("/talepler/{id:int}", async (int id, TalepIstegi i, HttpContext c, Db db, SatinAlmaServisi s) =>
@@ -50,8 +60,15 @@ public static class Uclar
         });
     }
 
-    /// <summary>Örnekte kullanıcı X-User-Id başlığından okunur. Gerçek projede burası kendi oturum sisteminize bağlanmalı.</summary>
-    private static async Task<int> KullaniciAsync(HttpContext c, Db db) =>
-        int.TryParse(c.Request.Headers["X-User-Id"], out var id) && await db.Kullanicilar.AnyAsync(k => k.Id == id)
-            ? id : throw new KuralHatasi("Kullanıcı seçin.");
+    /// <summary>
+    /// Kullanıcı, giriş çerezinden okunur. Yerel denemede kolaylık için X-User-Id başlığı da kabul edilir, canlı ortamda edilmez.
+    /// </summary>
+    private static async Task<int> KullaniciAsync(HttpContext c, Db db)
+    {
+        var id = Kimlik.KullaniciId((await c.AuthenticateAsync(Kimlik.Sema)).Principal);
+        if (id is null && Kimlik.YerelDeneme(c) && int.TryParse(c.Request.Headers["X-User-Id"], out var baslik)) id = baslik;
+        return id is { } k && await db.Kullanicilar.AnyAsync(x => x.Id == k && x.Aktif) ? k : throw new GirisGerekli();
+    }
+
+    private class GirisGerekli : Exception;
 }

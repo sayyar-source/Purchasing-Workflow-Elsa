@@ -1,7 +1,7 @@
 @inherits LayoutComponentBase
 @inject Oturum Oturum
 @inject Islem Islem
-@inject IJSRuntime Js
+@inject NavigationManager Git
 
 <header>
     <h1>Satın alma</h1>
@@ -10,41 +10,35 @@
         <NavLink href="satinalma/talepler">Talepler</NavLink>
         <NavLink href="satinalma/teklifler">Teklifler</NavLink>
         <NavLink href="satinalma/netsis">Netsis'e yazılanlar</NavLink>
+        @if (Oturum.Kullanici?.Yonetici == true)
+        {
+            <NavLink href="satinalma/kullanicilar">Kullanıcılar</NavLink>
+        }
         <a href="workflows/definitions" target="_blank" rel="noopener">Akışı çiz (Elsa)</a>
     </nav>
-    <label class="kullanici">
-        Kullanıcı
-        <select value="@Oturum.KullaniciId" @onchange="KullaniciSec">
-            @foreach (var k in Oturum.Kullanicilar)
-            {
-                <option value="@k.Id">@k.Ad, @k.Unvan</option>
-            }
-        </select>
-    </label>
+    @if (Oturum.Kullanici is { } ben)
+    {
+        <form class="kullanici" method="post" action="satinalma/cikis">
+            <span>@ben.Ad, @ben.Unvan</span>
+            <button>Çıkış</button>
+        </form>
+    }
 </header>
 <main>
-    @if (hazir)
+    @if (Oturum.Kullanici is not null)
     {
-        @* Kullanıcı değişince sayfa baştan yüklenir. *@
-        <div class="sayfa" @key="Oturum.KullaniciId">@Body</div>
+        <div class="sayfa">@Body</div>
     }
 </main>
 <div id="blazor-error-ui" class="uyari">Beklenmeyen bir hata oldu. <a href="">Sayfayı yenileyin</a></div>
 
 @code {
-    private bool hazir;
+    [CascadingParameter] private Task<AuthenticationState> Giris { get; set; } = null!;
 
     protected override async Task OnInitializedAsync()
     {
-        Oturum.Kullanicilar = await Islem.Oku(db => db.Kullanicilar.OrderBy(k => k.Id).ToListAsync());
-        if (int.TryParse(await Js.InvokeAsync<string?>("localStorage.getItem", "kullanici"), out var id) && Oturum.Kullanicilar.Any(k => k.Id == id))
-            Oturum.KullaniciId = id;
-        hazir = true;
-    }
-
-    private async Task KullaniciSec(ChangeEventArgs e)
-    {
-        Oturum.KullaniciId = int.Parse((string)e.Value!);
-        await Js.InvokeVoidAsync("localStorage.setItem", "kullanici", Oturum.KullaniciId.ToString());
+        if (Kimlik.KullaniciId((await Giris).User) is not { } id) { Git.NavigateTo(Kimlik.GirisYolu, forceLoad: true); return; }
+        var kullanicilar = await Islem.Oku(db => db.Kullanicilar.AsNoTracking().OrderBy(k => k.Id).ToListAsync());
+        (Oturum.KullaniciId, Oturum.Kullanicilar) = (id, kullanicilar);
     }
 }
