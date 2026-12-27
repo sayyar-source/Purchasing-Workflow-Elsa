@@ -14,7 +14,7 @@
                 <li class="@(Oturum.Kullanici?.KullaniciAdi == ad ? "secili" : "")">@rol</li>
             }
         </ol>
-        <p>Teklif denemesi için Elif olarak Talepler’den onaylı hidrolik pompa kaydını açın.</p>
+        <p>Teklif denemesi için Elif olarak Teklifler menüsünden onaylı bir talep seçin veya doğrudan teklif oluşturun.</p>
     </details></section>
     <div class="ozet">
         <a href="satinalma"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z M4 13h5l1 2h4l1-2h5"/></svg>İşlerim <b>@(belgeler?.Count ?? 0)</b></a>
@@ -25,8 +25,37 @@
 <PageTitle>@Baslik</PageTitle>
 <div class="satir">
     <h2>@Baslik</h2>
-    <a class="dugme ana sag" href="satinalma/talep">＋ Yeni talep</a>
+    @if (Liste != "teklifler")
+    {
+        <a class="dugme ana sag" href="satinalma/talep">＋ Yeni talep</a>
+    }
+    else if (Oturum.Uzman)
+    {
+        <a class="dugme ana sag" href="satinalma/teklif">＋ Doğrudan teklif oluştur</a>
+    }
 </div>
+
+@if (TeklifHazirla)
+{
+    <section class="kart">
+        <h3>Onaylı talepler (@uygun.Count)</h3>
+        @if (uygun.Count == 0)
+        {
+            <p class="soluk">Teklif bekleyen onaylı talep yok. Talep seçmeden de teklif oluşturabilirsiniz.</p>
+        }
+        @foreach (var t in uygun)
+        {
+            <div class="satir" @key="t.Id">
+                <div>
+                    <a href="@FormAdresi(t)">Talep #@t.Id · @t.Ozet</a>
+                    <p class="soluk">@Oturum.Ad(t.AcanId) · @Adet(t) · Tahmini @Tl(t.Tutar)</p>
+                </div>
+                <a class="dugme sag" href="satinalma/talep/@t.Id/teklif">Teklife dönüştür</a>
+            </div>
+        }
+    </section>
+    <h3>Mevcut teklifler</h3>
+}
 
 @if (belgeler is { Count: 0 })
 {
@@ -42,6 +71,10 @@
             <strong class="sag">@Tl(b.Tutar)</strong>
         </span>
         <span class="soluk">
+            @if (b.Tur == BelgeTuru.Teklif)
+            {
+                <span>@(b.TalepId is int no ? $"Talep #{no}" : "Doğrudan teklif") · @b.CariKodu · </span>
+            }
             @Adet(b), açan @Oturum.Ad(b.AcanId)@(gorev is null ? "" : $". {gorev.Ad}: {string.Join(" veya ", gorev.Adaylar.Select(a => Oturum.Ad(a)))}")
         </span>
     </a>
@@ -53,6 +86,8 @@
     private int talepSayisi, teklifSayisi;
     private List<Belge>? belgeler;
     private List<Gorev> gorevler = [];
+    private bool TeklifHazirla => Liste == "teklifler" && Oturum.Uzman;
+    private List<Belge> uygun = [];
     private bool Bekleyenler => Liste is not ("talepler" or "teklifler");
     private string Baslik => Liste switch { "talepler" => "Talepler", "teklifler" => "Teklifler", _ => "Sizi bekleyenler" };
 
@@ -64,6 +99,10 @@
     private async Task Yukle()
     {
         var bekleyenler = Bekleyenler;
+        uygun = !TeklifHazirla ? [] : await Islem.Oku(db => db.Belgeler.AsNoTracking()
+            .Where(t => t.Tur == BelgeTuru.Talep && t.Durum == BelgeDurumu.Onaylandi
+                && !db.Belgeler.Any(b => b.TalepId == t.Id && b.Durum != BelgeDurumu.Reddedildi && b.Durum != BelgeDurumu.AkisHatasi))
+            .OrderByDescending(t => t.Id).ToListAsync());
         var tur = Liste == "teklifler" ? BelgeTuru.Teklif : BelgeTuru.Talep;
         (gorevler, var hepsi) = await Islem.Oku(async db => (
             await db.Gorevler.AsNoTracking().Where(g => g.Kapandi == null).ToListAsync(),

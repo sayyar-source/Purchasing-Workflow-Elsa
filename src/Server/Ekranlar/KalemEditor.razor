@@ -1,0 +1,54 @@
+<table class="kalemler">
+    <thead>
+        <tr><th>Ürün</th><th>Stok kodu</th><th>Miktar</th><th>Birim</th><th>@FiyatBasligi</th><th class="sayi">Tutar</th><th></th></tr>
+    </thead>
+    <tbody>
+        @foreach (var (i, k) in Kalemler.Index())
+        {
+            <tr @key="k">
+                <td data-ad="Ürün" class="genis"><input aria-label="@(i + 1). satır ürün" @bind="k.Urun" /></td>
+                <td data-ad="Stok kodu"><input aria-label="@(i + 1). satır stok kodu" @bind="k.StokKodu" /></td>
+                <td data-ad="Miktar"><input type="number" inputmode="decimal" step="any" min="0" aria-label="@(i + 1). satır miktar" @bind="k.Miktar" /></td>
+                <td data-ad="Birim">
+                    <select aria-label="@(i + 1). satır birim" @bind="k.Birim">
+                        @foreach (var b in Birimler.Append(k.Birim).Distinct())
+                        {
+                            <option value="@b">@b</option>
+                        }
+                    </select>
+                </td>
+                <td data-ad="@FiyatBasligi"><input type="number" inputmode="decimal" step="any" min="0" aria-label="@(i + 1). satır fiyat" @bind="k.BirimFiyat" /></td>
+                <td data-ad="Tutar" class="sayi">@SatinAlmaSayfasi.Tl(k.Tutar)</td>
+                <td>
+                    @if (Acik && Kalemler.Count > 1)
+                    {
+                        <button type="button" class="ret" aria-label="@(i + 1). satırı sil" @onclick="() => Kalemler.Remove(k)">Sil</button>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+<div class="satir">
+    @if (Acik)
+    {
+        <button type="button" @onclick="() => Kalemler.Add(new())">Satır ekle</button>
+    }
+    <span class="sag">Toplam <strong>@SatinAlmaSayfasi.Tl(Kalemler.Sum(k => k.Tutar))</strong></span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<Satir> Kalemler { get; set; } = [];
+    [Parameter] public bool Acik { get; set; }
+    [Parameter] public string FiyatBasligi { get; set; } = "Birim fiyat (TL)";
+    private static readonly string[] Birimler = ["Adet", "Kg", "Ton", "Litre", "Metre", "m²", "m³", "Paket", "Kutu", "Takım"];
+    public class Satir
+    {
+        public string? Urun { get; set; }
+        public string? StokKodu { get; set; }
+        public decimal? Miktar { get; set; } = 1;
+        public string Birim { get; set; } = Birimler[0];
+        public decimal? BirimFiyat { get; set; }
+        public decimal Tutar => (Miktar ?? 0) * (BirimFiyat ?? 0);
+    }
+}

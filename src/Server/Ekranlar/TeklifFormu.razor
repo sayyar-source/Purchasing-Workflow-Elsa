@@ -1,3 +1,4 @@
+@page "/satinalma/teklif"
 @page "/satinalma/teklif/{Id:int}"
 @page "/satinalma/talep/{TalepId:int}/teklif"
 @inherits SatinAlmaSayfasi
@@ -5,17 +6,35 @@
 <PageTitle>@Baslik</PageTitle>
 <h2>@Baslik</h2>
 
-@if (talep is not null)
+@if (hazir)
 {
+    @if (talep is null)
+    {
+        <p class="soluk">Doğrudan teklif · Talep bağlantısı yok</p>
+    }
+    else
+    {
     <p><a href="@FormAdresi(talep)">Talep @talep.Id</a>: @talep.Ozet@((belge ?? talep).ProjeKodu is { } proje ? $", proje {proje}" : "")</p>
 
+    }
     <section class="kart">
+        @if (FirmaDemo.Aktif && Acik)
+        {
+            <p class="soluk">Netsis simülasyonu için satıcı kodu 320- ile, stok kodu STK ile başlamalı. Örnek kodlar 320-001 ve STK-101.</p>
+        }
         <fieldset disabled="@(Mesgul || !Acik)">
             <div class="form">
                 <label>Satıcı cari kodu <input @bind="form.CariKodu" /></label>
                 <label>Teslim tarihi <input type="date" @bind="form.TeslimTarihi" /></label>
                 <label class="tam">Açıklama <input @bind="form.Aciklama" /></label>
             </div>
+            @if (talep is null)
+            {
+                <label>Proje kodu <input @bind="form.ProjeKodu" /></label>
+                <KalemEditor Kalemler="form.Satirlar" Acik="Acik" />
+            }
+            else
+            {
             <table class="kalemler">
                 <thead>
                     <tr><th>Ürün</th><th>Stok kodu</th><th>Miktar</th><th>Birim fiyat (TL)</th><th class="sayi">Tutar</th></tr>
@@ -34,6 +53,7 @@
                 </tbody>
             </table>
             <div class="satir"><span class="sag">Toplam <strong>@Tl(Kalemler.Index().Sum(x => x.Item.Miktar * (form.Fiyatlar[x.Index] ?? 0)))</strong></span></div>
+            }
         </fieldset>
         @if (Acik)
         {
@@ -69,6 +89,8 @@
     [Parameter] public int? Id { get; set; }
     [Parameter] public int? TalepId { get; set; }
 
+    private bool hazir;
+    private (int?, int?) adres;
     private Form form = new();
     private Belge? belge, talep;
     private Gorev? gorev;
@@ -80,10 +102,11 @@
     /// <summary>Yeni teklifte talebin, kayıtlı teklifte teklifin kendi satırları.</summary>
     private List<Kalem> Kalemler => (belge ?? talep)!.Kalemler.OrderBy(k => k.Sira).ToList();
 
-    protected override Task OnParametersSetAsync() => talep is not null && belge?.Id == Id ? Task.CompletedTask : Yukle();
+    protected override Task OnParametersSetAsync() => hazir && adres == (Id, TalepId) ? Task.CompletedTask : Yukle();
 
     private async Task Yukle()
     {
+        hazir = false;
         (belge, gorev, talep) = await Islem.Oku(async db =>
         {
             var b = Id is null ? null : await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(b => b.Id == Id && b.Tur == BelgeTuru.Teklif
@@ -93,19 +116,33 @@
                 await db.Gorevler.AsNoTracking().FirstOrDefaultAsync(g => g.BelgeId == Id && g.Kapandi == null && g.Tur == GorevTuru.Revize),
                 await db.Belgeler.AsNoTracking().SingleOrDefaultAsync(t => t.Id == talepId && t.Tur == BelgeTuru.Talep));
         });
-        if (talep is null || Id is not null && belge is null) { Git.NavigateTo("satinalma/teklifler"); return; }
+        if ((Id != null && belge == null) || (Id == null && !Oturum.Uzman)
+            || ((belge?.TalepId ?? TalepId) != null && talep?.Durum != BelgeDurumu.Onaylandi)) { Git.NavigateTo("satinalma/teklifler"); return; }
         form = new()
         {
-            CariKodu = belge?.CariKodu, Aciklama = belge?.Aciklama, TeslimTarihi = (belge ?? talep).TeslimTarihi,
-            Fiyatlar = Kalemler.Select(k => (decimal?)Sade(k.BirimFiyat)).ToArray()
+            CariKodu = belge?.CariKodu, Aciklama = belge?.Aciklama, TeslimTarihi = (belge ?? talep)?.TeslimTarihi,
+            ProjeKodu = belge?.ProjeKodu,
+            Satirlar = belge is null || talep is not null ? [new()] : Kalemler.Select(k => new KalemEditor.Satir
+            {
+                Urun = k.Urun, StokKodu = k.StokKodu, Birim = k.Birim, Miktar = Sade(k.Miktar), BirimFiyat = Sade(k.BirimFiyat)
+            }).ToList(),
+            Fiyatlar = talep is null ? [] : Kalemler.Select(k => (decimal?)Sade(k.BirimFiyat)).ToArray()
         };
+        adres = (Id, TalepId);
+        hazir = true;
     }
+
+    private DuzeltmeIstegi Veri() => new(talep is null
+        ? form.Satirlar.Select(k => new KalemIstegi(k.Urun ?? "", k.StokKodu ?? "", k.Miktar ?? 0, k.Birim, k.BirimFiyat ?? 0)).ToList()
+        : SatinAlmaServisi.Istek(belge!).Zip(Fiyatlar(), (k, fiyat) => k with { BirimFiyat = fiyat }).ToList(),
+        form.CariKodu, form.TeslimTarihi, form.ProjeKodu, form.Aciklama);
 
     private List<decimal> Fiyatlar() => form.Fiyatlar.Select(f => f ?? 0).ToList();
 
     private async Task Kaydet()
     {
-        Id = await Islem.Yap(s => s.TeklifKaydetAsync(Ben, talep!.Id, new(form.CariKodu ?? "", Fiyatlar(), form.TeslimTarihi, form.Aciklama), belge?.Id));
+        Id = await Islem.Yap(s => talep is null ? s.DogrudanTeklifAsync(Ben, Veri(), belge?.Id)
+            : s.TeklifKaydetAsync(Ben, talep.Id, new(form.CariKodu ?? "", Fiyatlar(), form.TeslimTarihi, form.Aciklama), belge?.Id));
         await Yukle();
     }
 
@@ -122,8 +159,7 @@
         bilgi = null;
         if (gorev is not null)
             await Islem.Yap(s => s.KararVerAsync(gorev.Id, Ben, new(RevizeBekle.TekrarGonderildi, null,
-                new(SatinAlmaServisi.Istek(belge!).Zip(Fiyatlar(), (k, fiyat) => k with { BirimFiyat = fiyat }).ToList(),
-                    form.CariKodu, form.TeslimTarihi, null, form.Aciklama))));
+                Veri())));
         else
         {
             await Kaydet();
@@ -136,11 +172,13 @@
     private Task Sil() => Calistir(async () =>
     {
         await Islem.Yap(s => s.TaslakSilAsync(belge!.Id, Ben));
-        Git.NavigateTo($"satinalma/talep/{talep!.Id}");
+        Git.NavigateTo(talep is null ? "satinalma/teklifler" : FormAdresi(talep));
     });
 
     private class Form
     {
+        public string? ProjeKodu { get; set; }
+        public List<KalemEditor.Satir> Satirlar { get; set; } = [];
         public string? CariKodu { get; set; }
         public decimal?[] Fiyatlar { get; set; } = [];
         public DateOnly? TeslimTarihi { get; set; }

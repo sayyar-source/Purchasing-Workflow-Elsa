@@ -35,9 +35,29 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
         return belge.Id;
     }
 
-    /// <summary>Onaylanmış talebe teklifi taslak olarak kaydeder. Satırlar ve proje kodu talepten gelir.</summary>
+    /// <summary>Talep oluşturmadan, uzmanın girdiği kalemlerle bir teklif taslağı kaydeder.</summary>
+    public async Task<int> DogrudanTeklifAsync(int kullaniciId, DuzeltmeIstegi i, int? id)
+    {
+        if (!await db.Kullanicilar.AnyAsync(k => k.Id == kullaniciId && k.Aktif && k.Rol == Roller.SatinAlmaUzmani))
+            throw new KuralHatasi("Teklifi satın alma uzmanı açar.");
+        Kontrol(i.Kalemler);
+        if (Duzelt(i.CariKodu) is not { } cari) throw new KuralHatasi("Satıcının cari kodunu yazın.");
+        var belge = id is null
+            ? db.Belgeler.Add(new Belge { Tur = BelgeTuru.Teklif, AcanId = kullaniciId }).Entity
+            : await TaslakAsync(id.Value, kullaniciId, BelgeTuru.Teklif);
+        if (belge.TalepId != null) throw new KuralHatasi("Talebe bağlı teklifin kalemleri değiştirilemez.");
+        KalemleriYaz(belge, i.Kalemler);
+        belge.CariKodu = cari;
+        belge.ProjeKodu = Duzelt(i.ProjeKodu);
+        belge.TeslimTarihi = i.TeslimTarihi;
+        belge.Aciklama = i.Aciklama;
+        await db.SaveChangesAsync();
+        return belge.Id;
+    }
+
     public async Task<int> TeklifKaydetAsync(int kullaniciId, int talepId, TeklifIstegi i, int? id = null)
     {
+        await using var tx = await db.Database.BeginTransactionAsync();
         var talep = await db.Belgeler.SingleOrDefaultAsync(b => b.Id == talepId && b.Tur == BelgeTuru.Talep)
                     ?? throw new KuralHatasi("Talep bulunamadı.");
         if (string.IsNullOrWhiteSpace(i.CariKodu)) throw new KuralHatasi("Satıcının cari kodunu yazın.");
@@ -63,6 +83,7 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
         FiyatlariYaz(belge, i.Fiyatlar);
         (belge.CariKodu, belge.TeslimTarihi, belge.Aciklama) = (i.CariKodu.Trim(), i.TeslimTarihi, i.Aciklama);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return belge.Id;
     }
 
@@ -132,9 +153,12 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
         if (i.Duzeltme is { } d)
         {
             Kontrol(d.Kalemler);
-            // Yalnızca talep revizesinde satır eklenip silinebilir.
-            var talepRevizesi = gorev.Tur == GorevTuru.Revize && await db.Belgeler.AnyAsync(b => b.Id == gorev.BelgeId && b.Tur == BelgeTuru.Talep);
-            if (!talepRevizesi && d.Kalemler.Count != await db.Set<Kalem>().CountAsync(k => k.BelgeId == gorev.BelgeId))
+            // Talebe bağlı tekliflerde yalnızca fiyatlar değişebilir.
+            if (gorev.Tur == GorevTuru.Revize && string.IsNullOrWhiteSpace(d.CariKodu)
+                && await db.Belgeler.AnyAsync(b => b.Id == gorev.BelgeId && b.Tur == BelgeTuru.Teklif))
+                throw new KuralHatasi("Satıcının cari kodunu yazın.");
+            var satirlarAcik = gorev.Tur == GorevTuru.Revize && await db.Belgeler.AnyAsync(b => b.Id == gorev.BelgeId && b.TalepId == null);
+            if (!satirlarAcik && d.Kalemler.Count != await db.Set<Kalem>().CountAsync(k => k.BelgeId == gorev.BelgeId))
                 throw new KuralHatasi("Bu adımda satır eklenemez veya silinemez.");
         }
 
@@ -149,7 +173,7 @@ public class SatinAlmaServisi(Db db, IWorkflowRuntime elsa, IWorkflowResumer dev
             if (belge.Tur == BelgeTuru.Teklif && Duzelt(yeni.CariKodu) is { } cari) belge.CariKodu = cari;
             if (gorev.Tur == GorevTuru.Revize)
             {
-                if (belge.Tur == BelgeTuru.Talep)
+                if (belge.TalepId is null)
                 {
                     KalemleriYaz(belge, yeni.Kalemler);
                     belge.ProjeKodu = Duzelt(yeni.ProjeKodu);
