@@ -22,6 +22,6 @@
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Condition="'$(CompanyDemo)' != 'true'" Include="..\Studio\SatinAlma.Elsa.Studio.csproj" />
+    <ProjectReference Include="..\Studio\SatinAlma.Elsa.Studio.csproj" />
   </ItemGroup>
 </Project>

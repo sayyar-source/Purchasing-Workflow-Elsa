@@ -38,6 +38,7 @@
         <p class="uyari" role="alert">@hata</p>
     }
     <button class="ana">Giriş yap</button>
+    @if (FirmaDemo.Aktif) { <a href="/workflows/definitions" target="_blank" rel="noopener">Süreç tasarımı · Yönetici girişi</a> }
     @if (deneme.Count > 0)
     {
         <h3>Yerel deneme: şifresiz gir</h3>

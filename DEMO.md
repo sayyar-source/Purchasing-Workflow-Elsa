@@ -8,13 +8,13 @@ Docker Compose v2 kurulu bir Linux sunucu kullanın. Alt alan adının DNS kayd�
 
 ```sh
 umask 077
-test ! -e .env && printf 'DEMO_HOST=demo.example.org\nDEMO_PASSWORD=%s\nDEMO_SET=1\n' "$(openssl rand -hex 16)" > .env
+test ! -e .env && printf 'DEMO_HOST=demo.example.org\nDEMO_PASSWORD=%s\nSTUDIO_PASSWORD=%s\nDEMO_SET=1\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
 docker compose up -d --build
 docker compose ps
 docker compose logs --tail=40 portal
 ```
 
-Caddy alan adına HTTPS sertifikası alır. İlk açılışta iki talep hazırlanır. Tarayıcıda HTTPS bağlantısını, giriş ekranını, yanlış parolanın reddedildiğini ve örnek belgeleri kontrol edin. /workflows/definitions ve /satinalma/kullanicilar 404 dönmeli. Yalnızca davet ettiğiniz kişilere .env içindeki DEMO_PASSWORD değerini ayrı kanaldan iletin. .env dosyasını paylaşmayın.
+Caddy alan adına HTTPS sertifikası alır. İlk açılışta iki talep hazırlanır. Tarayıcıda HTTPS bağlantısını, giriş ekranını, yanlış parolanın reddedildiğini ve örnek belgeleri kontrol edin. /satinalma/kullanicilar 404 dönmeli. Yalnızca davet ettiğiniz kişilere .env içindeki DEMO_PASSWORD değerini ayrı kanaldan iletin. .env dosyasını paylaşmayın.
 
 ## Beş dakikalık tur
 
@@ -30,10 +30,11 @@ Ortak parola tüm örnek rolleri açar. Ziyaretçiler aynı belgeleri görür ve
 - Demo bitince `docker compose down` ile erişimi kapatın. Kayıtlar ve sertifikalar saklanır.
 - Yeni tur için kapalıyken .env içindeki DEMO_SET değerini kullanılmamış bir sayıya yükseltin. Yeni bir parola üretin ve DEMO_PASSWORD değerini değiştirin. `docker compose up -d` ile temiz bir veri alanı açılır. Eski veri alanı silinmez.
 - Tek portal örneği çalıştırın. SQLite ve Elsa kayıtları aynı Docker birimindedir. Yeniden başlatma oturumları kapatır.
-- Demo derlemesinde Studio, yönetim API’leri ve parola gerektirmeyen yerel giriş yoktur. Netsis ayarları yok sayılır. Simülatör yalnızca konteynerin içinde dinler. Gerçek Netsis bilgilerini veya şirket verisini pakete eklemeyin.
+- Demo derlemesinde yayınlama, yönetim API’leri ve parola gerektirmeyen yerel giriş yoktur. Netsis ayarları yok sayılır. Simülatör yalnızca konteynerin içinde dinler. Gerçek Netsis bilgilerini veya şirket verisini pakete eklemeyin.
 
 ## Railway
 GitHub kaynağı olarak railway-demo dalını ve kök dizini kullanın. Railway TLS sağlar. Caddy gerekmez.
 Tek kopya çalıştırın ve kalıcı diski /app/demo-data konumuna bağlayın. Uygulama kullanıcısının diske yazabilmesi gerekir.
-DEMO_PASSWORD için rastgele en az 20 karakterlik bir gizli değer tanımlayın. PORT=8080, TZ=Europe/Istanbul ve ASPNETCORE_ENVIRONMENT=Production kullanın.
+DEMO_PASSWORD ve STUDIO_PASSWORD için ayrı ayrı rastgele en az 20 karakterlik bir gizli değer tanımlayın. PORT=8080, TZ=Europe/Istanbul ve ASPNETCORE_ENVIRONMENT=Production kullanın.
 Sağlık kontrolü /healthz adresindedir. satinalma.mseyyar.com için Railway'in verdiği doğrulama ve hedef kayıtlarını Cloudflare'de girin.
+Tasarım yöneticisi /workflows/definitions adresinde tasarim hesabı ve STUDIO_PASSWORD ile oturum açar. Ortak taslaklar kaydedilebilir. Yayınlama ve çalıştırma kapalıdır.

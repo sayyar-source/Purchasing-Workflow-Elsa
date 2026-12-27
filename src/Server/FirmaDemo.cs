@@ -47,15 +47,18 @@ internal static class FirmaDemo
         c.Response.Headers["X-Frame-Options"] = "DENY";
         c.Response.Headers["Cache-Control"] = "no-store";
         if (yol == "/") { c.Response.Redirect("/satinalma"); return; }
-        if (yol.StartsWithSegments("/satinalma/kullanicilar") ||
-            !(yol.StartsWithSegments("/satinalma") || yol.StartsWithSegments("/_framework") ||
-              yol.StartsWithSegments("/_blazor")))
+        c.Request.Scheme = "https";
+        if (yol.StartsWithSegments("/elsa/api"))
         {
-            c.Response.StatusCode = 404;
+            await StudioDemo.Filtre(c, next);
             return;
         }
-        // HTTPS yalnızca ön uçtaki Caddy veya Railway üzerinde sonlandırılır.
-        c.Request.Scheme = "https";
+        bool portal = yol.StartsWithSegments("/satinalma") && !yol.StartsWithSegments("/satinalma/kullanicilar");
+        bool studio = yol.StartsWithSegments("/workflows") || yol.StartsWithSegments("/login")
+            || yol.StartsWithSegments("/authentication") || yol == "/SatinAlma.Elsa.Studio.styles.css";
+        bool assets = yol.StartsWithSegments("/_content") || yol.StartsWithSegments("/_framework")
+            || yol.StartsWithSegments("/_blazor");
+        if (!portal && !studio && !assets) { c.Response.StatusCode = 404; return; }
         await next(c);
     }
 }

@@ -1,8 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY nuget.config .
+COPY src/Studio/ src/Studio/
 COPY src/Server/ src/Server/
-RUN dotnet publish src/Server -c Release -p:CompanyDemo=true -o /out
+RUN dotnet publish src/Server -c Release -p:CompanyDemo=true -p:PublishTrimmed=false -p:CompressionEnabled=false -o /out
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /out .

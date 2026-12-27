@@ -33,13 +33,14 @@ else builder.WebHost.UseUrls(adres);
 // Veritabanları ve çizim ekranının giriş bilgisi bu klasördedir. Baştan başlamak için klasörü silin.
 var klasor = Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, FirmaDemo.Aktif ? "demo-data" : "veriler")).FullName;
 var giris = Giris.Oku(Path.Combine(klasor, "giris.json"));
+if (FirmaDemo.Aktif) giris = giris with { KullaniciAdi = "tasarim", Sifre = Environment.GetEnvironmentVariable("STUDIO_PASSWORD") is { Length: >= 20 } p ? p : throw new InvalidOperationException("STUDIO_PASSWORD gerekli") };
 var elsaDb = $"Data Source={Path.Combine(klasor, "elsa.db")};Cache=Shared";
 
 builder.Services.AddElsa(elsa => elsa
     .UseIdentity(identity =>
     {
         identity.TokenOptions += o => o.SigningKey = giris.ImzaAnahtari;
-        identity.UseEntityFrameworkCore(ef => ef.UseSqlite(elsaDb));
+        identity.UseEntityFrameworkCore(ef => ef.UseSqlite(FirmaDemo.Aktif ? $"Data Source={Path.Combine(klasor, "studio.db")}" : elsaDb));
         identity.UseDefaultAdmin(admin => admin
             .WithAdminUserName(giris.KullaniciAdi).WithAdminPassword(giris.Sifre)
             .WithAdminRoleName("admin").WithAdminRolePermissions(new List<string> { "*" }));
@@ -89,20 +90,27 @@ builder.Services.AddHttpClient<NetsisIstemcisi>(http =>
 });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+if (FirmaDemo.Aktif) builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.MimeTypes = ["application/wasm", "application/javascript", "text/javascript", "text/css", "application/octet-stream"];
+});
 var app = builder.Build();
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<Db>().HazirlaAsync();
 
 if (FirmaDemo.Aktif) app.Use(FirmaDemo.Filtre);
-else { app.UseBlazorFrameworkFiles(); app.UseDefaultFiles(); }
+if (FirmaDemo.Aktif) app.UseResponseCompression();
+app.UseBlazorFrameworkFiles();
+if (!FirmaDemo.Aktif) app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 app.UseRateLimiter();
-if (!FirmaDemo.Aktif) {
 app.MapWorkflowsApi();
+if (!FirmaDemo.Aktif) {
 app.UseWorkflows();
 app.MapSatinAlma();
 }
@@ -115,7 +123,7 @@ app.MapPost("/satinalma/cikis", async (HttpContext c) =>
 });
 if (string.IsNullOrWhiteSpace(netsis.Adres)) app.MapSahteNetsis();
 if (app.Environment.IsDevelopment()) app.MapGet("/yerel-giris", (HttpContext c) => YerelGiris(c, giris));
-if (!FirmaDemo.Aktif) app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html");
 
 if (!FirmaDemo.Aktif) app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine($"""
 

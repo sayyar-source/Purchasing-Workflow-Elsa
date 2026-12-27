@@ -4,6 +4,7 @@ services:
     restart: unless-stopped
     environment:
       DEMO_PASSWORD: ${DEMO_PASSWORD:?DEMO_PASSWORD gerekli}
+      STUDIO_PASSWORD: ${STUDIO_PASSWORD:?STUDIO_PASSWORD gerekli}
       ASPNETCORE_ENVIRONMENT: Production
       TZ: Europe/Istanbul
       NO_PROXY: localhost,127.0.0.1
