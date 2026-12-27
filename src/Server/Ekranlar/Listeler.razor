@@ -2,6 +2,25 @@
 @page "/satinalma/{Liste}"
 @inherits SatinAlmaSayfasi
 
+@if (FirmaDemo.Aktif && Bekleyenler)
+{
+    <section class="rehber">
+        <h2>Satın alma süreci</h2>
+        <p>Talebi inceleyin. Her onaydan sonra çıkış yapıp sıradaki kişiyle giriş yapın.</p>
+        <ol>
+            @foreach (var (ad, rol) in new[] { ("elif","Elif · İnceleme"), ("mehmet","Mehmet · Üretim"), ("zeynep","Zeynep · Son onay") })
+            {
+                <li class="@(Oturum.Kullanici?.KullaniciAdi == ad ? "secili" : "")">@rol</li>
+            }
+        </ol>
+        <p>Teklif denemesi için Elif olarak Talepler’den onaylı hidrolik pompa kaydını açın.</p>
+    </section>
+    <div class="ozet">
+        <a href="satinalma">İş listeniz <b>@(belgeler?.Count ?? 0)</b></a>
+        <a href="satinalma/talepler">Talepler <b>@talepSayisi</b></a>
+        <a href="satinalma/teklifler">Teklifler <b>@teklifSayisi</b></a>
+    </div>
+}
 <PageTitle>@Baslik</PageTitle>
 <div class="satir">
     <h2>@Baslik</h2>
@@ -30,6 +49,7 @@
 @code {
     [Parameter] public string? Liste { get; set; }
 
+    private int talepSayisi, teklifSayisi;
     private List<Belge>? belgeler;
     private List<Gorev> gorevler = [];
     private bool Bekleyenler => Liste is not ("talepler" or "teklifler");
@@ -48,6 +68,8 @@
             await db.Gorevler.AsNoTracking().Where(g => g.Kapandi == null).ToListAsync(),
             await db.Belgeler.AsNoTracking().Where(b => (bekleyenler || b.Tur == tur) && (b.Durum != BelgeDurumu.Taslak || b.AcanId == Ben))
                 .OrderByDescending(b => b.Id).ToListAsync()));
+        talepSayisi = hepsi.Count(b => b.Tur == BelgeTuru.Talep);
+        teklifSayisi = hepsi.Count - talepSayisi;
         belgeler = !bekleyenler ? hepsi : hepsi.Where(b => b.Durum == BelgeDurumu.Taslak
             || gorevler.Any(g => g.BelgeId == b.Id && g.Adaylar.Contains(Ben))).ToList();
     }

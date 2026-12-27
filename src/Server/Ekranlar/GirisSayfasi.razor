@@ -10,8 +10,28 @@
 <PageTitle>Satın alma girişi</PageTitle>
 <form class="kart" method="post" @formname="giris" @onsubmit="Gir">
     <AntiforgeryToken />
-    <h2>Satın alma</h2>
-    <label>Kullanıcı adı <input name="Ad" value="@Ad" autocomplete="username" autofocus /></label>
+    @if (FirmaDemo.Aktif)
+    {
+        <div class="etiket">ELSA WORKFLOWS · DEMO</div>
+        <h2>Satın alma portalı</h2>
+        <p>İlk turda Elif’i seçin ve dizüstü bilgisayar talebini inceleyin.</p>
+        <label>Göreviniz
+            <select name="Ad" value="@(Ad ?? "elif")">
+                <option value="elif">Elif · Satın alma uzmanı</option>
+                <option value="mehmet">Mehmet · Üretim müdürü</option>
+                <option value="zeynep">Zeynep · Genel müdür</option>
+                <option value="murat">Murat · Satın alma müdürü</option>
+                <option value="ayse">Ayşe · Üretim mühendisi</option>
+                <option value="burak">Burak · Bakım teknisyeni</option>
+            </select>
+        </label>
+        <p class="soluk">Ortak deneme alanı. Gerçek şirket verisi girmeyin. Netsis aktarımları simüle edilir.</p>
+    }
+    else
+    {
+        <h2>Satın alma</h2>
+        <label>Kullanıcı adı <input name="Ad" value="@Ad" autocomplete="username" autofocus /></label>
+    }
     <label>Şifre <input name="Sifre" type="password" autocomplete="current-password" /></label>
     @if (hata is not null)
     {

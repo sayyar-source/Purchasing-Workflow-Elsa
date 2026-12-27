@@ -1,0 +1,6 @@
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --chown=app:app release/ .
+RUN mkdir -p /app/demo-data /app/App_Data && chown app:app /app/demo-data /app/App_Data
+USER app
+ENTRYPOINT ["dotnet","SatinAlma.Elsa.Server.dll"]

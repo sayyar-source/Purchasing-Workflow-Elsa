@@ -74,3 +74,14 @@ tr:last-child td { border-bottom: 0; }
   .kalemler td[data-ad]::before { content: attr(data-ad); display: block; font-size: 13px; font-weight: 600; }
   .kalemler .sayi { text-align: left; }
 }
+
+.etiket {color:#17685d;font-size:.8rem;letter-spacing:.08em;font-weight:700}
+.rehber {background:linear-gradient(115deg,#113a40,#12695b);color:white;border-radius:18px;padding:clamp(18px,4vw,36px);display:grid;gap:12px}
+.rehber ol,.ozet {display:flex;gap:10px;margin:0;padding:0;flex-wrap:wrap}
+.rehber li {list-style-position:inside;border:1px solid #ffffff60;padding:9px 15px;border-radius:20px}
+.rehber .secili {color:#123c3a;background:#adf2d8;font-weight:bold}
+.ozet a {flex:1;background:white;border:1px solid var(--cizgi);padding:16px;border-radius:12px;text-decoration:none;color:var(--soluk)}
+.ozet b {display:block;color:var(--marka);font-size:1.7rem}
+.giris .kart {padding:clamp(20px,5vw,34px);box-shadow:0 16px 50px #123c3a13;border-radius:18px}
+.giris select,.giris input,.giris button {width:100%;min-height:44px}
+@media(max-width:600px){.ozet a{padding:9px;font-size:13px}.rehber li{width:100%}.kart{overflow-x:auto}nav a{padding:7px}}

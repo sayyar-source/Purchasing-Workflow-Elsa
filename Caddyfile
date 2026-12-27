@@ -1,0 +1,6 @@
+{$DEMO_HOST} {
+    request_body {
+        max_size 2MB
+    }
+    reverse_proxy portal:5090
+}

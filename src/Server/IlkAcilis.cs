@@ -17,7 +17,7 @@ public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur,
         await scope.ServiceProvider.GetRequiredService<HazirAkislar>().YukleAsync(ct);
 
         var db = scope.ServiceProvider.GetRequiredService<Db>();
-        if (await db.Kullanicilar.AnyAsync(ct)) { await Kimlik.YoneticiSifresiAsync(db, sifre.Deger); return; }
+        if (await db.Kullanicilar.AnyAsync(ct)) { if (FirmaDemo.Aktif) await FirmaDemo.RolleriAyarla(db); else await Kimlik.YoneticiSifresiAsync(db, sifre.Deger); return; }
         const int ayse = 1, burak = 2, mehmet = 3, elif = 4, can = 5, murat = 6, zeynep = 7;
         db.Kullanicilar.AddRange(
             new() { Id = ayse, KullaniciAdi = "ayse", Ad = "Ayşe Yılmaz", Unvan = "Üretim Mühendisi", Rol = Roller.Calisan, AmirId = mehmet },
@@ -26,9 +26,9 @@ public class IlkAcilis(IServiceProvider services, IHostApplicationLifetime omur,
             new() { Id = elif, KullaniciAdi = "elif", Ad = "Elif Çelik", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
             new() { Id = can, KullaniciAdi = "can", Ad = "Can Arslan", Unvan = "Satın Alma Uzmanı", Rol = Roller.SatinAlmaUzmani, AmirId = murat },
             new() { Id = murat, KullaniciAdi = "murat", Ad = "Murat Şahin", Unvan = "Satın Alma Müdürü", Rol = Roller.SatinAlmaMuduru, AmirId = zeynep },
-            new() { Id = zeynep, KullaniciAdi = "zeynep", Ad = "Zeynep Aydın", Unvan = "Genel Müdür", Rol = Roller.UstYonetici, Yonetici = true });
+            new() { Id = zeynep, KullaniciAdi = "zeynep", Ad = "Zeynep Aydın", Unvan = "Genel Müdür", Rol = Roller.UstYonetici, Yonetici = !FirmaDemo.Aktif });
         await db.SaveChangesAsync(ct);
-        await Kimlik.YoneticiSifresiAsync(db, sifre.Deger);
+        if (FirmaDemo.Aktif) await FirmaDemo.RolleriAyarla(db); else await Kimlik.YoneticiSifresiAsync(db, sifre.Deger);
 
         var servis = scope.ServiceProvider.GetRequiredService<SatinAlmaServisi>();
         await Ac(ayse, new(

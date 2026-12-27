@@ -4,3 +4,6 @@ obj/
 veriler/
 App_Data/
 *.user
+
+.env
+demo-data/

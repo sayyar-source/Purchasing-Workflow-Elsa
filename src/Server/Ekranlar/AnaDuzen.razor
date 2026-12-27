@@ -9,12 +9,12 @@
         <NavLink href="satinalma" Match="NavLinkMatch.All">Bekleyenler</NavLink>
         <NavLink href="satinalma/talepler">Talepler</NavLink>
         <NavLink href="satinalma/teklifler">Teklifler</NavLink>
-        <NavLink href="satinalma/netsis">Netsis'e yazılanlar</NavLink>
+        <NavLink href="satinalma/netsis">@(FirmaDemo.Aktif ? "Simülasyon" : "Netsis kayıtları")</NavLink>
         @if (Oturum.Kullanici?.Yonetici == true)
         {
             <NavLink href="satinalma/kullanicilar">Kullanıcılar</NavLink>
         }
-        <a href="workflows/definitions" target="_blank" rel="noopener">Akışı çiz (Elsa)</a>
+        @if (!FirmaDemo.Aktif) { <a href="workflows/definitions" target="_blank" rel="noopener">Akışı çiz (Elsa)</a> }
     </nav>
     @if (Oturum.Kullanici is { } ben)
     {
@@ -27,7 +27,13 @@
 <main>
     @if (Oturum.Kullanici is not null)
     {
-        <div class="sayfa">@Body</div>
+        <div class="sayfa">
+            @if (FirmaDemo.Aktif)
+            {
+                <div class="etiket">DEMO · Netsis simülasyonu · Gerçek veri girmeyin</div>
+            }
+            @Body
+        </div>
     }
 </main>
 <div id="blazor-error-ui" class="uyari">Beklenmeyen bir hata oldu. <a href="">Sayfayı yenileyin</a></div>

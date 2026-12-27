@@ -19,10 +19,19 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseStaticWebAssets();
 var adres = builder.Configuration["Adres"]!;
-builder.WebHost.UseUrls(adres);
+if (FirmaDemo.Aktif)
+{
+    if (!builder.Environment.IsProduction()) throw new InvalidOperationException("Demo requires Production");
+    _ = FirmaDemo.Parola();
+    adres = "http://127.0.0.1:5091";
+    var port = builder.Configuration.GetValue<int?>("PORT") ?? 5090;
+    if (port is < 1 or > 65535 or 5091) throw new InvalidOperationException("Invalid PORT");
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}", adres);
+}
+else builder.WebHost.UseUrls(adres);
 
 // Veritabanları ve çizim ekranının giriş bilgisi bu klasördedir. Baştan başlamak için klasörü silin.
-var klasor = Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, "veriler")).FullName;
+var klasor = Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, FirmaDemo.Aktif ? "demo-data" : "veriler")).FullName;
 var giris = Giris.Oku(Path.Combine(klasor, "giris.json"));
 var elsaDb = $"Data Source={Path.Combine(klasor, "elsa.db")};Cache=Shared";
 
@@ -71,7 +80,7 @@ builder.Services.AddRateLimiter(o =>
         _ => new() { PermitLimit = Kimlik.YerelDeneme(c) ? 1000 : 20, Window = TimeSpan.FromMinutes(1) }));
 });
 
-var netsis = builder.Configuration.GetSection("Netsis").Get<NetsisAyarlari>() ?? new();
+var netsis = FirmaDemo.Aktif ? new NetsisAyarlari { TalepCariKodu = "320-000" } : builder.Configuration.GetSection("Netsis").Get<NetsisAyarlari>() ?? new();
 builder.Services.AddSingleton(netsis);
 builder.Services.AddHttpClient<NetsisIstemcisi>(http =>
 {
@@ -84,17 +93,19 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<Db>().HazirlaAsync();
 
-app.UseBlazorFrameworkFiles();
-app.UseDefaultFiles();
+if (FirmaDemo.Aktif) app.Use(FirmaDemo.Filtre);
+else { app.UseBlazorFrameworkFiles(); app.UseDefaultFiles(); }
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 app.UseRateLimiter();
+if (!FirmaDemo.Aktif) {
 app.MapWorkflowsApi();
 app.UseWorkflows();
 app.MapSatinAlma();
+}
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode()
     .RequireAuthorization(p => p.AddAuthenticationSchemes(Kimlik.Sema).RequireAuthenticatedUser());
 app.MapPost("/satinalma/cikis", async (HttpContext c) =>
@@ -104,9 +115,9 @@ app.MapPost("/satinalma/cikis", async (HttpContext c) =>
 });
 if (string.IsNullOrWhiteSpace(netsis.Adres)) app.MapSahteNetsis();
 if (app.Environment.IsDevelopment()) app.MapGet("/yerel-giris", (HttpContext c) => YerelGiris(c, giris));
-app.MapFallbackToFile("index.html");
+if (!FirmaDemo.Aktif) app.MapFallbackToFile("index.html");
 
-app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine($"""
+if (!FirmaDemo.Aktif) app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine($"""
 
     ------------------------------------------------------------
       Satın alma ekranı : {adres}/satinalma/

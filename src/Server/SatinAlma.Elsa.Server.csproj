@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants Condition="'$(CompanyDemo)' == 'true'">$(DefineConstants);COMPANY_DEMO</DefineConstants>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>SatinAlma</RootNamespace>
@@ -21,6 +22,6 @@
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Studio\SatinAlma.Elsa.Studio.csproj" />
+    <ProjectReference Condition="'$(CompanyDemo)' != 'true'" Include="..\Studio\SatinAlma.Elsa.Studio.csproj" />
   </ItemGroup>
 </Project>

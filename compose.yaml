@@ -1,0 +1,31 @@
+services:
+  portal:
+    build: .
+    restart: unless-stopped
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?DEMO_PASSWORD gerekli}
+      ASPNETCORE_ENVIRONMENT: Production
+      TZ: Europe/Istanbul
+      NO_PROXY: localhost,127.0.0.1
+    volumes:
+      - records:/app/demo-data
+    networks: [private]
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80","443:443"]
+    environment:
+      DEMO_HOST: ${DEMO_HOST:?DEMO_HOST gerekli}
+      NO_PROXY: portal,localhost,127.0.0.1
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    networks: [default,private]
+    depends_on: [portal]
+networks:
+  private:
+    internal: true
+volumes:
+  records:
+    name: ${COMPOSE_PROJECT_NAME}_records_${DEMO_SET:-1}
+  certificates:
