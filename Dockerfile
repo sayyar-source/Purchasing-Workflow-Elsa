@@ -7,5 +7,6 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /out .
 RUN mkdir -p /app/demo-data /app/App_Data && chown app:app /app/demo-data /app/App_Data
-USER app
-ENTRYPOINT ["dotnet","SatinAlma.Elsa.Server.dll"]
+# Railway mounts the volume after the image has been built.
+RUN test -x /usr/bin/setpriv
+ENTRYPOINT ["/bin/sh","-ec","chown app:app /app/demo-data && export HOME=/home/app && exec setpriv --reuid=app --regid=app --init-groups --no-new-privs dotnet SatinAlma.Elsa.Server.dll"]
