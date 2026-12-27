@@ -32,7 +32,7 @@ else builder.WebHost.UseUrls(adres);
 
 // Veritabanları ve çizim ekranının giriş bilgisi bu klasördedir. Baştan başlamak için klasörü silin.
 var klasor = Directory.CreateDirectory(Path.Combine(builder.Environment.ContentRootPath, FirmaDemo.Aktif ? "demo-data" : "veriler")).FullName;
-var giris = Giris.Oku(Path.Combine(klasor, "giris.json"));
+var giris = Giris.Oku(Path.Combine(klasor, FirmaDemo.Aktif ? "studio-v2.json" : "giris.json"));
 if (FirmaDemo.Aktif) giris = giris with { KullaniciAdi = "tasarim", Sifre = Environment.GetEnvironmentVariable("STUDIO_PASSWORD") is { Length: >= 20 } p ? p : throw new InvalidOperationException("STUDIO_PASSWORD gerekli") };
 var elsaDb = $"Data Source={Path.Combine(klasor, "elsa.db")};Cache=Shared";
 
@@ -40,7 +40,7 @@ builder.Services.AddElsa(elsa => elsa
     .UseIdentity(identity =>
     {
         identity.TokenOptions += o => o.SigningKey = giris.ImzaAnahtari;
-        identity.UseEntityFrameworkCore(ef => ef.UseSqlite(FirmaDemo.Aktif ? $"Data Source={Path.Combine(klasor, "studio.db")}" : elsaDb));
+        identity.UseEntityFrameworkCore(ef => ef.UseSqlite(FirmaDemo.Aktif ? $"Data Source={Path.Combine(klasor, "studio-v2.db")}" : elsaDb));
         identity.UseDefaultAdmin(admin => admin
             .WithAdminUserName(giris.KullaniciAdi).WithAdminPassword(giris.Sifre)
             .WithAdminRoleName("admin").WithAdminRolePermissions(new List<string> { "*" }));
