@@ -136,7 +136,7 @@ function designer(){
      const opts=condition?steps.slice(i+1).map(label).concat('Sipariş'):roles;
      const select=`<select aria-label="${condition?'Hayır bağlantısı':'Onaylayan'} ${i+1}" data-i="${i}" data-key="${condition?'skip':'role'}">${opts.map((v,j)=>`<option value="${j}" ${j===(condition?s.skip:s.role)?'selected':''}>${condition?i+j+2+' · ':''}${v}</option>`).join('')}</select>`;
      return `<div class="node ${i===at?'now':''} ${condition?'branch':''}" data-node="${i}" draggable="${!run}">
-     <div class="line"><b>${run?'':'⠿ '}${i+1} · ${condition?'KOŞUL':'ONAY'} ${i===at?' · SIRADAKİ ADIM':''}</b>
+     <div class="line"><b class="${run?'':'grip'}">${run?'':'⠿ '}${i+1} · ${condition?'KOŞUL':'ONAY'} ${i===at?' · SIRADAKİ ADIM':''}</b>
      ${run?'':`<div>${i?button('up','↑',i):''}${i<steps.length-1?button('down','↓',i):''}${button('remove','Sil',i)}</div>`}</div>
      ${run?`<strong>${label(s)}</strong>`:condition?`<label>Tutar bu değeri aşıyor mu? (TL)<input required type="number" min="0" max="999999999" step="0.01" value="${s.limit}" data-key="limit" data-i="${i}"></label>`:select}
      ${condition?`<p>Evet → ${i+2} · ${steps[i+1]?label(steps[i+1]):'Sipariş'}</p>Hayır → ${run?(i+2+s.skip)+' · '+opts[s.skip]:select}`:''}</div><div class="arrow">↓</div>`;
@@ -144,7 +144,7 @@ function designer(){
    panel.innerHTML=`<div class="hero"><h1>Teklif akışı tasarla</h1><p>Elsa teklif sürecini tarayıcıda modelleyin. Değişiklikler şirket akışını etkilemez.</p><a href="#roles">← Rollere dön</a></div>
    <div class="workspace"><div class="board"><b>● Teklif oluşturuldu</b><div class="arrow">↓</div>${steps.map(row).join('')}<b data-node="${steps.length}">${steps.length+1} · Sipariş oluştu</b></div>
    <div class="tools">
-   ${run?'':`<h2>Adım ekle</h2><p>Kartları akışa sürükleyin veya dokunarak ekleyin. Sıra değişince koşul bağlantılarını kontrol edin.</p>
+   ${run?'':`<h2>Adım ekle</h2><p>Kartları akışa sürükleyin veya dokunarak ekleyin. Sıralamak için ⠿ simgesinden tutup taşıyın. Sıra değişince koşul bağlantılarını kontrol edin.</p>
    <div class="actions"><button draggable="true" data-action="approval">＋ Onay</button><button draggable="true" data-action="condition">＋ Koşul</button></div>`}
    <h2>Simülasyon</h2><label>Teklif tutarı (TL)<input type="number" id="amount" min="0.01" max="999999999" step="0.01" required value="${amount}" ${run?'disabled':''}></label>
    <div role="status">${log.length?`<ol>${log.map(x=>`<li>${x}</li>`).join('')}</ol>`:''}
@@ -161,7 +161,64 @@ function designer(){
    steps.forEach((s,k)=>{if('limit'in s)s.skip=Math.min(s.skip,steps.length-k-1)});
    render();
  }
+  // Keep normal scrolling outside the grip. Mouse uses native HTML drag events.
+ let touch=null;
+ function highlight(){
+   const hit=document.elementFromPoint(touch.x,touch.y)?.closest('[data-node]');
+   if(touch.target!==hit){
+     touch.target?.classList.remove('drop-zone');
+     touch.target=hit;
+     hit?.classList.add('drop-zone');
+   }
+ }
+ function scrollEdge(){
+   if(!touch || !touch.moving)return;
+   const y=touch.y;
+   if(y<60 || y>innerHeight-60){
+     window.scrollBy(0,y<60?-9:9);
+     highlight();
+   }
+   touch.frame=requestAnimationFrame(scrollEdge);
+ }
+ panel.onpointerdown=e=>{
+   const grip=e.target.closest('.grip,.tools [draggable=true]');
+   if(!grip || e.pointerType==='mouse' || !e.isPrimary || touch || at>=0)return;
+   const source=grip.closest('[draggable=true]');
+   touch={id:e.pointerId,source,x:e.clientX,y:e.clientY};
+   grip.setPointerCapture(e.pointerId);
+ };
+ panel.onpointermove=e=>{
+   if(touch?.id!==e.pointerId)return;
+   if(!touch.moving){
+     if(Math.hypot(e.clientX-touch.x,e.clientY-touch.y)<7)return;
+     touch.moving=true;
+     touch.source.classList.add('moving');
+     scrollEdge();
+   }
+   touch.x=e.clientX;
+   touch.y=e.clientY;
+   highlight();
+ };
+ function finishTouch(e){
+   if(touch?.id!==e.pointerId)return;
+   const {source,target,moving,frame}=touch;
+   touch=null;
+   cancelAnimationFrame(frame);
+   source.classList.remove('moving');
+   target?.classList.remove('drop-zone');
+   if(!moving)return;
+   // A dragged palette button must not also append a step on its synthetic click.
+   const suppress=ev=>{ev.preventDefault();ev.stopPropagation()};
+   source.addEventListener('click',suppress,{capture:true,once:true});
+   setTimeout(()=>source.removeEventListener('click',suppress,true),400);
+   if(e.type==='pointerup' && target && source!==target){
+     change(source.dataset.action||'move',Number(source.dataset.node),Number(target.dataset.node));
+   }
+ }
+ panel.onpointerup=panel.onpointercancel=panel.onlostpointercapture=finishTouch;
+ panel.oncontextmenu=e=>{if(touch)e.preventDefault()};
  panel.ondragstart=e=>{
+   if(touch){e.preventDefault();return;}
    const el=e.target.closest('[draggable=true]');
    if(!el)return;
    drag=[el.dataset.action||'move',Number(el.dataset.node)];

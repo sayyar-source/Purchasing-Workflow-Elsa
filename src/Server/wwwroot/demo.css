@@ -48,3 +48,7 @@ select{width:auto;color:#112940}
 .tools h2:not(:first-child){margin-top:24px}
 .tools ol{padding-left:22px}
 @media(max-width:760px){.workspace{display:flex;flex-direction:column}.board,.tools{width:100%;position:static;padding:12px}.tools{order:-1}.node{padding:12px}.node input{box-sizing:border-box}}
+.grip,.tools [draggable=true]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+.grip{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;background:#e7f6f4;border-radius:9px}
+.moving{opacity:.65}
+.drop-zone{outline:3px dashed #087e78;outline-offset:3px;background:#d7f6ed}
