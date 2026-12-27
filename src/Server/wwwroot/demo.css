@@ -32,3 +32,19 @@ input,select{width:100%}
 select{width:auto;color:#112940}
 #reset{font-size:14px;padding:9px}
 @media(max-width:520px){.line{gap:8px}.actions button{flex-grow:1}article,form{padding:15px}b{font-size:11px}}
+
+.designLink{display:inline-block;margin:14px;color:white;text-decoration:underline}
+.workspace{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}
+.board,.tools,.node{padding:18px;border-radius:16px;border:1px solid #d2dfeb;background:white;min-width:0}
+.board{text-align:center;background:radial-gradient(#cddbe7 1px,transparent 1px) 0 0/16px 16px}
+.node{text-align:left;border-left:5px solid #135bc3}
+.node[draggable=true],.tools [draggable]{cursor:grab}
+.node.branch{border-left-color:#cd8100;background:#fffbef}
+.node.now{outline:3px solid #008978;background:#e0fff5}
+.node button{padding:7px 12px;margin:2px}
+.node select{width:100%;margin-top:8px}
+.arrow{color:#426983;font-size:22px}
+.tools{position:sticky;top:12px}
+.tools h2:not(:first-child){margin-top:24px}
+.tools ol{padding-left:22px}
+@media(max-width:760px){.workspace{display:flex;flex-direction:column}.board,.tools{width:100%;position:static;padding:12px}.tools{order:-1}.node{padding:12px}.node input{box-sizing:border-box}}

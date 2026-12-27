@@ -37,7 +37,7 @@ const button = (action,label,id='',style='') =>
 function start() {
   view.innerHTML = `<div class="hero"><h1>Satın alma sürecini keşfedin</h1>
     <p>Bir talep oluşturun, farklı rollerle onaylayın ve teklifi siparişe dönüştürün. Şifre gerekmez.</p>
-    ${button('tour','Adım adım dene →')}</div>
+    ${button('tour','Adım adım dene →')} <a class="designLink" href="#designer">Akış tasarla ve simüle et →</a></div>
     <h2>Bir rol seçin</h2><div class="grid">${roles.map((name,i)=>button('role',
       `<small>${names[i]} →</small>${name}<span>${hints[i]}</span>`,i,'card')).join('')}</div>`;
 }
@@ -115,3 +115,100 @@ view.onclick = e=>{
 };
 document.querySelector('#reset').onclick=()=>location.reload();
 start();
+
+function designer(){
+ const panel=document.createElement('section');
+ panel.id='designer';
+ view.before(panel);
+ const templates=()=>[{role:3},{limit:50000,skip:1},{role:4}];
+ let steps=templates(),amount=65000,drag=null,at=-1,log=[],done=false;
+ function show(){
+   const open=location.hash==='#designer';
+   view.hidden=!open;panel.hidden=!open;
+   if(open)render();
+   window.scrollTo(0,0);
+ }
+ function label(s){return 'limit' in s?'Tutar > '+money.format(s.limit)+' ?':roles[s.role]}
+ function render(){
+   const run=at>=0;
+   const row=(s,i)=>{
+     const condition='limit' in s;
+     const opts=condition?steps.slice(i+1).map(label).concat('Sipariş'):roles;
+     const select=`<select aria-label="${condition?'Hayır bağlantısı':'Onaylayan'} ${i+1}" data-i="${i}" data-key="${condition?'skip':'role'}">${opts.map((v,j)=>`<option value="${j}" ${j===(condition?s.skip:s.role)?'selected':''}>${condition?i+j+2+' · ':''}${v}</option>`).join('')}</select>`;
+     return `<div class="node ${i===at?'now':''} ${condition?'branch':''}" data-node="${i}" draggable="${!run}">
+     <div class="line"><b>${run?'':'⠿ '}${i+1} · ${condition?'KOŞUL':'ONAY'} ${i===at?' · SIRADAKİ ADIM':''}</b>
+     ${run?'':`<div>${i?button('up','↑',i):''}${i<steps.length-1?button('down','↓',i):''}${button('remove','Sil',i)}</div>`}</div>
+     ${run?`<strong>${label(s)}</strong>`:condition?`<label>Tutar bu değeri aşıyor mu? (TL)<input required type="number" min="0" max="999999999" step="0.01" value="${s.limit}" data-key="limit" data-i="${i}"></label>`:select}
+     ${condition?`<p>Evet → ${i+2} · ${steps[i+1]?label(steps[i+1]):'Sipariş'}</p>Hayır → ${run?(i+2+s.skip)+' · '+opts[s.skip]:select}`:''}</div><div class="arrow">↓</div>`;
+   };
+   panel.innerHTML=`<div class="hero"><h1>Teklif akışı tasarla</h1><p>Elsa teklif sürecini tarayıcıda modelleyin. Değişiklikler şirket akışını etkilemez.</p><a href="#roles">← Rollere dön</a></div>
+   <div class="workspace"><div class="board"><b>● Teklif oluşturuldu</b><div class="arrow">↓</div>${steps.map(row).join('')}<b data-node="${steps.length}">${steps.length+1} · Sipariş oluştu</b></div>
+   <div class="tools">
+   ${run?'':`<h2>Adım ekle</h2><p>Kartları akışa sürükleyin veya dokunarak ekleyin. Sıra değişince koşul bağlantılarını kontrol edin.</p>
+   <div class="actions"><button draggable="true" data-action="approval">＋ Onay</button><button draggable="true" data-action="condition">＋ Koşul</button></div>`}
+   <h2>Simülasyon</h2><label>Teklif tutarı (TL)<input type="number" id="amount" min="0.01" max="999999999" step="0.01" required value="${amount}" ${run?'disabled':''}></label>
+   <div role="status">${log.length?`<ol>${log.map(x=>`<li>${x}</li>`).join('')}</ol>`:''}
+   ${run&&!done?`<strong>${at+1} · ${label(steps[at])}</strong>`:''}</div>
+   <div class="actions">${run?(done?'':'limit' in steps[at]?button('advance','Koşulu değerlendir','','primary'):button('advance','Onayla','','primary')+button('reject','Reddet'))+button('stop','Düzenle'):button('run','▶ Simülasyonu başlat','','primary')+button('restore','Örnek akış')}</div></div></div>`;
+ }
+ function change(action,i,j){
+   if(at>=0)return;
+   if(action==='remove')steps.splice(i,1);
+   else if(action==='move')steps.splice(j,0,steps.splice(i,1)[0]);
+   else if(action==='restore')steps=templates();
+   else if(steps.length>=12)return alert('En fazla 12 adım ekleyebilirsiniz.');
+   else steps.splice(j,0,action==='approval'?{role:3}:{limit:50000,skip:1});
+   steps.forEach((s,k)=>{if('limit'in s)s.skip=Math.min(s.skip,steps.length-k-1)});
+   render();
+ }
+ panel.ondragstart=e=>{
+   const el=e.target.closest('[draggable=true]');
+   if(!el)return;
+   drag=[el.dataset.action||'move',Number(el.dataset.node)];
+   e.dataTransfer.setData('text/plain','step');
+ };
+ panel.ondragover=e=>{if(drag)e.preventDefault()};
+ panel.ondragend=()=>drag=null;
+ panel.ondrop=e=>{
+   e.preventDefault();
+   if(!drag)return;
+   const target=e.target.closest('[data-node]');
+   const j=target?Number(target.dataset.node):steps.length;
+   change(...drag,j);drag=null;
+ };
+ panel.oninput=e=>{
+   const t=e.target;
+   if(t.tagName!=='INPUT')return;
+   if(t.id==='amount')amount=t.value;
+   else steps[t.dataset.i].limit=Number(t.value);
+ };
+ panel.onchange=e=>{
+   const t=e.target;
+   if(t.tagName==='SELECT'){steps[t.dataset.i][t.dataset.key]=Number(t.value);render()}
+ };
+ panel.onclick=e=>{
+   const el=e.target.closest('button');
+   if(!el)return;
+   const a=el.dataset.action,i=Number(el.dataset.id);
+   if(a==='run'){
+     for(const input of panel.querySelectorAll('input'))if(!input.reportValidity())return;
+     if(!steps.some(s=>'role'in s))return alert('En az bir onay adımı ekleyin.');
+     at=0;done=false;log=[money.format(amount)+' tutarında teklif'];
+   }else if(a==='stop'){at=-1;log=[];done=false}
+   else if(a==='advance'||a==='reject'){
+     const s=steps[at];
+     if(a==='reject'){log.push(label(s)+' reddetti. Sipariş oluşturulmadı.');done=true;at=steps.length}
+     else if('limit'in s){
+       const yes=Number(amount)>s.limit;
+       log.push(label(s)+(yes?' Evet':' Hayır'));
+       at+=yes?1:1+s.skip;
+     }else{log.push(label(s)+' onayladı.');at++}
+     if(!done&&at>=steps.length){log.push('✓ Sipariş oluştu · Simülasyon');done=true}
+   }else return change(a==='up'||a==='down'?'move':a,i,a==='up'?i-1:a==='down'?i+1:a==='condition'?Math.max(0,steps.length-1):steps.length);
+   render();
+   panel.querySelector('.tools').scrollIntoView({block:'nearest'});
+ };
+ window.addEventListener('hashchange',show);
+ show();
+}
+designer();
