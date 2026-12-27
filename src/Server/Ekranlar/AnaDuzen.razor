@@ -4,8 +4,10 @@
 @inject NavigationManager Git
 
 <header>
-    <h1>Satın alma</h1>
-    <nav>
+    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#57dfc6"/><path d="M8 16l5 5L24 10M12 9h-4v15h16v-6" stroke="#102943" fill="none" stroke-width="2.4"/></svg>Satın alma</h1>
+    <button class="menu" aria-label="Menü" aria-controls="gezinti" aria-expanded="@(acik ? "true" : "false")" @onclick="() => acik = !acik">☰ Menü</button>
+    <div id="gezinti" class="@(acik ? "acik" : "")">
+    <nav @onclick="() => acik = false">
         <NavLink href="satinalma" Match="NavLinkMatch.All">Bekleyenler</NavLink>
         <NavLink href="satinalma/talepler">Talepler</NavLink>
         <NavLink href="satinalma/teklifler">Teklifler</NavLink>
@@ -19,10 +21,11 @@
     @if (Oturum.Kullanici is { } ben)
     {
         <form class="kullanici" method="post" action="satinalma/cikis">
-            <span>@ben.Ad, @ben.Unvan</span>
+            <span>@ben.Ad · @ben.Unvan</span>
             <button>Çıkış</button>
         </form>
     }
+    </div>
 </header>
 <main>
     @if (Oturum.Kullanici is not null)
@@ -30,7 +33,7 @@
         <div class="sayfa">
             @if (FirmaDemo.Aktif)
             {
-                <div class="etiket">DEMO · Netsis simülasyonu · Gerçek veri girmeyin</div>
+                <div class="etiket">Demo ortamı · Netsis simülasyonu · Gerçek veri girmeyin</div>
             }
             @Body
         </div>
@@ -39,6 +42,7 @@
 <div id="blazor-error-ui" class="uyari">Beklenmeyen bir hata oldu. <a href="">Sayfayı yenileyin</a></div>
 
 @code {
+    private bool acik;
     [CascadingParameter] private Task<AuthenticationState> Giris { get; set; } = null!;
 
     protected override async Task OnInitializedAsync()

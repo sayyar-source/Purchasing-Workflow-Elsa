@@ -19,7 +19,7 @@
                         <tr @key="k">
                             <td data-ad="Ürün" class="genis"><input aria-label="@(i + 1). satır ürün" @bind="k.Urun" /></td>
                             <td data-ad="Stok kodu"><input aria-label="@(i + 1). satır stok kodu" @bind="k.StokKodu" /></td>
-                            <td data-ad="Miktar"><input type="number" step="any" min="0" aria-label="@(i + 1). satır miktar" @bind="k.Miktar" /></td>
+                            <td data-ad="Miktar"><input type="number" inputmode="decimal" step="any" min="0" aria-label="@(i + 1). satır miktar" @bind="k.Miktar" /></td>
                             <td data-ad="Birim">
                                 <select aria-label="@(i + 1). satır birim" @bind="k.Birim">
                                     @foreach (var b in Birimler.Append(k.Birim).Distinct())
@@ -28,7 +28,7 @@
                                     }
                                 </select>
                             </td>
-                            <td data-ad="Tahmini birim fiyat (TL)"><input type="number" step="any" min="0" aria-label="@(i + 1). satır fiyat" @bind="k.BirimFiyat" /></td>
+                            <td data-ad="Tahmini birim fiyat (TL)"><input type="number" inputmode="decimal" step="any" min="0" aria-label="@(i + 1). satır fiyat" @bind="k.BirimFiyat" /></td>
                             <td data-ad="Tutar" class="sayi">@Tl(k.Tutar)</td>
                             <td>
                                 @if (Acik && form.Kalemler.Count > 1)

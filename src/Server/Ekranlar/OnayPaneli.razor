@@ -20,8 +20,9 @@
         }
         else if (gorev?.Tur == GorevTuru.Onay)
         {
-            <label>Açıklama (red ve revizede zorunlu) <input @bind="not" /></label>
-            <div class="satir">
+            <label>Açıklama (ret ve revizyon için zorunlu) <input @ref="aciklama" @bind="not" /></label>
+            <div class="satir karar">
+                <span class="karar-tutar">@belge.Tur #@belge.Id · @Tl(belge.Tutar)</span>
                 <button class="onay" disabled="@Mesgul" @onclick="() => Karar(Onay.Onayla)">Onayla</button>
                 <button class="revize" disabled="@Mesgul" @onclick="() => Karar(Onay.Revize)">Revize iste</button>
                 <button class="ret" disabled="@Mesgul" @onclick="() => Karar(Onay.Reddet)">Reddet</button>
@@ -55,12 +56,19 @@
             <p class="uyari" role="alert">@Hata</p>
         }
 
-        <ol>
+        <h3>İşlem geçmişi</h3>
+        <ol class="iz">
             @foreach (var g in gecmis)
             {
                 <li>
-                    @g.Adim: @g.Islem@(g.KullaniciId is null ? "" : $", {Oturum.Ad(g.KullaniciId)}")@(string.IsNullOrWhiteSpace(g.Not) ? "" : $" ({g.Not})")
+                    <strong>@g.Adim</strong> · @g.Islem@(g.KullaniciId is null ? "" : $", {Oturum.Ad(g.KullaniciId)}")@(string.IsNullOrWhiteSpace(g.Not) ? "" : $" ({g.Not})")
                     <span class="soluk">@DateTime.SpecifyKind(g.Zaman, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                </li>
+            }
+            @if (gorev is not null)
+            {
+                <li class="simdi"><strong>@gorev.Ad</strong> · Bekliyor
+                    <span class="soluk">@string.Join(" veya ", gorev.Adaylar.Select(a => Oturum.Ad(a)))</span>
                 </li>
             }
         </ol>
@@ -75,6 +83,7 @@
     private Belge? belge;
     private Gorev? gorev;
     private List<Gecmis> gecmis = [];
+    private ElementReference aciklama;
     private string? not, projeKodu, cariKodu;
     private string?[] stokKodlari = [];
     private bool Sirada => gorev?.Adaylar.Contains(Ben) == true;
@@ -103,6 +112,12 @@
 
     private Task Karar(string karar, DuzeltmeIstegi? duzeltme = null) => Calistir(async () =>
     {
+        if (gorev?.Tur == GorevTuru.Onay && karar != Onay.Onayla && string.IsNullOrWhiteSpace(not))
+        {
+            Hata = "Ret veya revizyon için açıklama yazın.";
+            await aciklama.FocusAsync();
+            return;
+        }
         await Islem.Yap(s => s.KararVerAsync(gorev!.Id, Ben, new KararIstegi(karar, not, duzeltme)));
         await Yukle();
     });

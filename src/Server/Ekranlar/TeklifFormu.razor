@@ -27,7 +27,7 @@
                             <td data-ad="Ürün" class="genis">@k.Urun</td>
                             <td data-ad="Stok kodu">@k.StokKodu</td>
                             <td data-ad="Miktar">@Sayi(k.Miktar) @k.Birim</td>
-                            <td data-ad="Birim fiyat (TL)"><input type="number" step="any" min="0" aria-label="@k.Sira. satır fiyat" @bind="form.Fiyatlar[i]" /></td>
+                            <td data-ad="Birim fiyat (TL)"><input type="number" inputmode="decimal" step="any" min="0" aria-label="@k.Sira. satır fiyat" @bind="form.Fiyatlar[i]" /></td>
                             <td data-ad="Tutar" class="sayi">@Tl(k.Miktar * (form.Fiyatlar[i] ?? 0))</td>
                         </tr>
                     }
