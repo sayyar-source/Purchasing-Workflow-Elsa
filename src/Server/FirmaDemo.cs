@@ -47,6 +47,16 @@ internal static class FirmaDemo
         c.Response.Headers["X-Frame-Options"] = "DENY";
         c.Response.Headers["Cache-Control"] = "no-store";
         if (yol == "/") { c.Response.Redirect("/satinalma"); return; }
+        // Only the public simulator assets. Never pass demo URLs to the portal or Studio.
+        if ((HttpMethods.IsGet(c.Request.Method) || HttpMethods.IsHead(c.Request.Method))
+            && (yol == "/demo" || yol == "/demo/" || yol == "/demo.js" || yol == "/demo.css"))
+        {
+            if (yol == "/demo" || yol == "/demo/") c.Request.Path = "/demo.html";
+            c.Response.Headers["Content-Security-Policy"] =
+                "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+            await next(c);
+            return;
+        }
         c.Request.Scheme = "https";
         if (yol.StartsWithSegments("/elsa/api"))
         {
