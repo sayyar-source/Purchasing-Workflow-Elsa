@@ -124,7 +124,7 @@ function designer(){
  let steps=templates(),amount=65000,drag=null,at=-1,log=[],done=false;
  function show(){
    const open=location.hash==='#designer';
-   view.hidden=!open;panel.hidden=!open;
+   view.hidden=open;panel.hidden=!open;
    if(open)render();
    window.scrollTo(0,0);
  }
